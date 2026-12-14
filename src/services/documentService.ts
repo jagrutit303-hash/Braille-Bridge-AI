@@ -601,9 +601,22 @@ async function extractPdfFile(
       }
       const cleanPageText = pageStr.trim();
       pageTexts.push(cleanPageText);
-      // OCR only pages without a usable text layer. This supports mixed PDFs
-      // without duplicating selectable text or skipping scanned pages.
-      if (!cleanPageText || cleanPageText.replace(/[\uFFFD\u0000-\u0008]/g, "").trim().length < 3) {
+      // Detect image-heavy pages even when they also contain a tiny header or footer.
+      let hasRasterImage = false;
+      try {
+        const ops = await page.getOperatorList();
+        const imageOps = new Set([
+          (pdfjsLib as any).OPS?.paintImageXObject,
+          (pdfjsLib as any).OPS?.paintInlineImageXObject,
+          (pdfjsLib as any).OPS?.paintImageMaskXObject,
+          (pdfjsLib as any).OPS?.paintJpegXObject,
+        ].filter((value) => typeof value === "number"));
+        hasRasterImage = ops.fnArray.some((fn: number) => imageOps.has(fn));
+      } catch {
+        // Text-only PDFs can still be processed when operator inspection is unavailable.
+      }
+      const usableLength = cleanPageText.replace(/[\uFFFD\u0000-\u0008]/g, "").trim().length;
+      if (!cleanPageText || usableLength < 3 || (hasRasterImage && usableLength < 80)) {
         pagesNeedingOcr.push(pageNum);
       }
     }
@@ -642,21 +655,11 @@ async function extractPdfFile(
     }
   }
 
-  // 3. Automatic Scanned / Image PDF OCR fallback when PDF has pages but no embedded text layer
+  // 3. If PDF.js could not expose any text layer, OCR every page as a final local fallback.
   if (!fullText && pdfDoc && pageCount > 0) {
-    fullText = await extractScannedPdfViaOcr(pdfDoc, file.name, onProgress);
-    if (fullText) {
-      const words = fullText.split(/\s+/).length;
-      return {
-        success: true,
-        text: fullText,
-        pageCount,
-        wordCount: words,
-        charCount: fullText.length,
-        method: "pdfjs-dist + Tesseract OCR (scanned PDF)",
-        filename: file.name,
-      };
-    }
+    const allPages = Array.from({ length: pageCount }, (_, index) => index + 1);
+    const ocrPages = await extractScannedPdfViaOcr(pdfDoc, allPages, onProgress);
+    fullText = allPages.map((pageNum) => ocrPages.get(pageNum) || "").filter(Boolean).join("\n\n").trim();
   }
 
   if (!fullText) {
