@@ -5,6 +5,7 @@
  */
 
 import * as pdfjsLib from "pdfjs-dist";
+import { getActiveLanguage } from "./speechService";
 
 // Serve worker from local Express server rather than external CDN
 if (typeof window !== "undefined") {
@@ -129,10 +130,7 @@ function getOcrLanguagePack(): string {
   };
   let activeLanguage = "en";
   try {
-    if (typeof localStorage !== "undefined") {
-      activeLanguage = (localStorage.getItem("braillebridge_language") || "en-US")
-        .split("-")[0].toLowerCase();
-    }
+    activeLanguage = getActiveLanguage().split("-")[0].toLowerCase();
   } catch {
     // Use English when browser preferences are unavailable.
   }
