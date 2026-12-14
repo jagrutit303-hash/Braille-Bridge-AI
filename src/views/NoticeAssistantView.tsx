@@ -307,7 +307,7 @@ export const NoticeAssistantView: React.FC = () => {
               <span>{isLoading ? "Reading…" : "Browse Notice…"}</span>
               <input
                 type="file"
-                accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.gif,.docx,.pptx,.odt,.epub,.html,.htm,.xml,.srt,.vtt"
+                accept=".pdf,.docx,.pptx,.odt,.epub,.txt,.md,.csv,.json,.rst,.log,.html,.htm,.xml,.srt,.vtt,.png,.jpg,.jpeg,.webp,.bmp,.gif,.tif,.tiff,image/*"
                 onChange={handleFileUpload}
                 disabled={isLoading}
                 className="sr-only"
