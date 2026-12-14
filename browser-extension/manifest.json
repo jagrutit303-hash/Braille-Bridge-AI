@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "BrailleBridge AI – Quick Braille",
-  "version": "0.1.0",
-  "description": "Quick English UEB Grade 1 text-to-Braille and Unicode Braille-to-text conversion.",
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "BrailleBridge AI"
-  },
-  "icons": {}
+  "name": "BrailleBridge AI – Universal Accessibility",
+  "version": "0.2.0",
+  "description": "Read webpages aloud, improve readability, and convert text to and from Braille.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "BrailleBridge AI" },
+  "options_page": "options.html"
 }
