@@ -846,7 +846,9 @@ export async function translateTextIfNeeded(text: string, targetLang: string): P
     // fallback
   }
 
-  return normalizeTextForSpeechLang(text, shortLang);
+  // Never pass untranslated English prose into an Indic-language voice.
+  // An empty result lets the caller report translation unavailability honestly.
+  return "";
 }
 
 // ---------------------------------------------------------------------------
@@ -1326,10 +1328,18 @@ export function speakText(text: string, options: TTSOptions = {}): void {
 
     translateTextIfNeeded(rawTrimmed, langToUse)
       .then((translated) => {
-        startPlaybackSession(translated || rawTrimmed);
+        if (translated) {
+          startPlaybackSession(translated);
+        } else {
+          const message = "Translation into " + getLanguageDisplayName(langToUse) + " is unavailable right now. The original text was not read in an English voice.";
+          options.onError?.(message);
+          window.dispatchEvent(new CustomEvent("braillebridge-speech-unavailable", { detail: { lang: langToUse, message } }));
+        }
       })
       .catch(() => {
-        startPlaybackSession(rawTrimmed);
+        const message = "Translation into " + getLanguageDisplayName(langToUse) + " is unavailable right now. The original text was not read in an English voice.";
+        options.onError?.(message);
+        window.dispatchEvent(new CustomEvent("braillebridge-speech-unavailable", { detail: { lang: langToUse, message } }));
       });
     return;
   }
