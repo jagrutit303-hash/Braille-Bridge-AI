@@ -65,7 +65,7 @@ export default function App() {
   const [fontSizeScale, setFontSizeScale] = useState<number>(() => {
     try {
       const s = parseFloat(localStorage.getItem("braillebridge_font_scale") || "1");
-      return Number.isFinite(s) && s >= 0.9 && s <= 1.5 ? s : 1.0;
+      return Number.isFinite(s) && s >= 0.9 && s <= 3 ? s : 1.0;
     } catch {
       return 1.0;
     }
@@ -113,7 +113,7 @@ export default function App() {
           ) {
             setColorVisionMode(prefs.colorVisionMode);
           }
-          if (typeof prefs.fontScale === "number" && prefs.fontScale >= 0.9 && prefs.fontScale <= 1.5) {
+          if (typeof prefs.fontScale === "number" && prefs.fontScale >= 0.9 && prefs.fontScale <= 3) {
             setFontSizeScale(prefs.fontScale);
           }
           if (typeof prefs.speechSpeed === "number") setSpeechSpeed(prefs.speechSpeed);
@@ -185,6 +185,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+
+  // After client-side navigation, move focus to the new page heading.
+  // This provides context without relying only on a live-region announcement.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const main = document.getElementById("main-content");
+      const heading = main?.querySelector<HTMLElement>("h1");
+      if (heading) {
+        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      } else {
+        main?.focus({ preventScroll: true });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [currentPage]);
+
   // Do not globally capture Space or browser-reserved Alt+number shortcuts.
   // Native controls, screen readers, and Perkins input retain their keyboard behavior.
   useEffect(() => {
@@ -235,7 +252,7 @@ export default function App() {
       />
 
       {/* Main Content Pages (bottom padding prevents floating Voice Agent pill overlap) */}
-      <div className="flex-1 pb-24">
+      <main id="main-content" tabIndex={-1} className="flex-1 pb-24 min-w-0 focus:outline-none">
         <ErrorBoundary
           key={currentPage}
           sectionName={currentPage}
@@ -290,7 +307,7 @@ export default function App() {
           />
         )}
         </ErrorBoundary>
-      </div>
+      </main>
 
       {/* Persistent Voice Agent Overlay */}
       <VoiceAgentBar
