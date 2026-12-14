@@ -1,33 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BrailleBridge AI</title>
-  <link rel="stylesheet" href="popup.css">
-  <script src="popup.js" defer></script>
-</head>
-<body>
-  <main>
-    <h1>BrailleBridge AI</h1>
-    <p class="intro">Quick Braille converter · English UEB Grade 1</p>
-    <label for="mode">Conversion</label>
-    <select id="mode">
-      <option value="to-braille">Text → Braille</option>
-      <option value="to-text">Braille → Text</option>
-    </select>
-    <label for="source" id="source-label">Text to convert</label>
-    <textarea id="source" rows="5" spellcheck="false" placeholder="Type English text…"></textarea>
-    <button id="convert" type="button">Convert</button>
-    <label for="output">Result</label>
-    <textarea id="output" rows="5" readonly aria-live="polite"></textarea>
-    <div class="actions">
-      <button id="copy" class="secondary" type="button">Copy result</button>
-      <button id="swap" class="secondary" type="button">Use result as input</button>
-    </div>
-    <p id="status" role="status" aria-live="polite"></p>
-    <p class="notice">Starter version: English UEB Grade 1 basic letters, digits and common punctuation only. It does not yet support Grade 2 contractions, Indian-language tables, or photo recognition. For those features, open the full BrailleBridge AI app.</p>
-    <a href="https://github.com/jagrutit303-hash/Braille-Bridge-AI" target="_blank" rel="noreferrer">Project and setup instructions</a>
-  </main>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BrailleBridge AI</title><link rel="stylesheet" href="popup.css"><script type="module" src="popup.js"></script></head><body><main>
+<header><div class="mark" aria-hidden="true">⠃</div><div><h1>BrailleBridge AI</h1><p>Accessibility tools for the web</p></div></header>
+<p id="status" role="status" aria-live="polite">Ready. Activate tools for this tab.</p>
+<button id="toggle" class="primary">Enable page accessibility</button>
+<section><h2>Read aloud</h2><div class="grid"><button id="readPage">▶ Read page</button><button id="readSelection">Read selection</button><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop</button></div><label for="rate">Speech speed <output id="rateValue">1.0×</output></label><input id="rate" type="range" min=".5" max="2" step=".1" value="1"></section>
+<section><h2>AI text assistance</h2><button id="simplify">Simplify selected text</button><button id="summarize">Summarize page</button><div id="aiResult" class="result" tabindex="0" aria-live="polite">AI responses appear here.</div><button id="speakResult">Read response aloud</button></section>
+<section><h2>Braille converter</h2><label for="brailleInput">Text or Unicode Braille</label><textarea id="brailleInput" rows="3" placeholder="Enter text or Braille"></textarea><div class="grid"><button id="toBraille">Text → Braille</button><button id="toText">Braille → Text</button></div><textarea id="brailleOutput" rows="3" aria-label="Braille conversion result" readonly></textarea><button id="copyBraille">Copy result</button><p class="hint">English UEB Grade 1 basic mapping only; not a certified translator.</p></section>
+<section><h2>Quick accessibility</h2><div class="grid"><button id="contrast">High contrast</button><button id="spacing">Text spacing</button><button id="reading">Reading mode</button><button id="fontUp">Larger text +</button><button id="fontDown">Smaller text −</button></div></section>
+<footer><button id="settings" class="link">Extension settings</button><button id="openApp" class="link">Open BrailleBridge AI app ↗</button></footer>
+</main></body></html>
