@@ -29,6 +29,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate browser extension JavaScript and manifest
+        run: |
+          for file in browser-extension/*.js browser-extension/services/*.js; do node --check "$file"; done
+          node -e 'JSON.parse(require("fs").readFileSync("browser-extension/manifest.json", "utf8"))'
       - name: Type-check
         run: pnpm lint
 
