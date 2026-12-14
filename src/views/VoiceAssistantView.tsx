@@ -648,7 +648,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
               ⏹ Silence (Esc)
             </button>
             <button
-              onClick={() => repeatLastSpoken()}
+              onClick={() => repeatLastSpoken({ onEnd: restartContinuousListening, onError: restartContinuousListening })}
               className="px-3.5 py-2 bg-[#F7F5EF] border border-[#a6aaa2] text-[#202522] text-xs font-bold rounded hover:border-[#3155E7]"
             >
               🔁 Repeat Last
