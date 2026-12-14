@@ -121,6 +121,16 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
   // Global Alt+V shortcut for voice toggle & Alt+H for onboarding guide
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.matches("input, textarea, select, [role='textbox'], [contenteditable='true']"))
+      ) {
+        return;
+      }
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey) return;
+
       if (e.altKey && (e.key === "v" || e.key === "V")) {
         e.preventDefault();
         setIsOpen(true);
