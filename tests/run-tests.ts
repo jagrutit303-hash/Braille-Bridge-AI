@@ -858,6 +858,10 @@ assert(
     scoreOcrCandidate("`| ~^ {} _ 1"),
   "OCR handwriting fallback scorer prefers coherent alphanumeric words over scan noise"
 );
+assert(scoreOcrCandidate("ಕನ್ನಡ ಪಠ್ಯ ನಮಸ್ಕಾರ") > scoreOcrCandidate("~^ {} _"), "OCR readability scorer recognizes Kannada Unicode words");
+assert(scoreOcrCandidate("বাংলা ভাষার লেখা") > scoreOcrCandidate("~^ {} _"), "OCR readability scorer recognizes Bengali Unicode words");
+assert(scoreOcrCandidate("தமிழ் மொழி வணக்கம்") > scoreOcrCandidate("~^ {} _"), "OCR readability scorer recognizes Tamil Unicode words");
+assert(scoreOcrCandidate("हिन्दी भाषा नमस्ते") > scoreOcrCandidate("~^ {} _"), "OCR readability scorer recognizes Hindi Unicode words");
 
 let appliedCvd = "standard";
 let jumpedPage = "home";
