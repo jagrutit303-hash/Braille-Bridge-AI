@@ -939,6 +939,27 @@ Return ONLY raw JSON, no code fences.`;
   }
 });
 
+// Validate model-proposed operations before they reach the client-side executor.
+const AGENT_ALLOWED_TOOLS = new Set(["navigate_page", "read_page_content", "set_speech_speed", "switch_voice_language", "set_colorblind_mode", "set_high_contrast", "adjust_font_scale", "open_script_vault", "read_user_progress", "translate_text", "check_conflicts", "schedule_study_session", "explain_concept", "context_help"]);
+const AGENT_ALLOWED_PAGES = new Set(["home", "dashboard", "translator", "study", "games", "notice", "document", "planner", "voice", "about"]);
+function validateAgentPlan(candidate: any) {
+  if (!candidate || !Array.isArray(candidate.steps) || candidate.steps.length < 1 || candidate.steps.length > 3) return null;
+  const safeSteps: any[] = [];
+  for (const raw of candidate.steps) {
+    if (!raw || typeof raw.toolName !== "string" || !AGENT_ALLOWED_TOOLS.has(raw.toolName)) return null;
+    const parameters = raw.parameters && typeof raw.parameters === "object" && !Array.isArray(raw.parameters) ? { ...raw.parameters } : {};
+    if (raw.toolName === "navigate_page" && !AGENT_ALLOWED_PAGES.has(String(parameters.page || ""))) return null;
+    if (raw.toolName === "switch_voice_language" && !["en-US", "hi-IN", "kn-IN", "ta-IN", "bn-IN"].includes(String(parameters.targetLang || ""))) return null;
+    if (raw.toolName === "schedule_study_session") {
+      safeSteps.push({ ...raw, parameters, status: "requires_permission", permissionPrompt: typeof raw.permissionPrompt === "string" && raw.permissionPrompt.trim() ? raw.permissionPrompt.slice(0, 500) : "May I schedule " + String(parameters.title || "this study session").slice(0, 120) + "? Please say yes to confirm or no to cancel." });
+      continue;
+    }
+    const status = raw.status === "requires_permission" ? "requires_permission" : "pending";
+    safeSteps.push({ id: String(raw.id || ("step-" + (safeSteps.length + 1))).slice(0, 80), toolName: raw.toolName, description: String(raw.description || raw.toolName).slice(0, 300), parameters, status, ...(status === "requires_permission" ? { permissionPrompt: String(raw.permissionPrompt || "Please confirm before I continue.").slice(0, 500) } : {}) });
+  }
+  return { userIntent: String(candidate.userIntent || "Voice assistant task").slice(0, 300), explanation: String(candidate.explanation || "I will work on that request.").slice(0, 500), steps: safeSteps, currentStepIndex: 0, completed: false };
+}
+
 // 5. Agentic AI Task Orchestration
 app.post("/api/agent/orchestrate", async (req, res) => {
   try {
@@ -996,8 +1017,9 @@ Return ONLY raw JSON, no markdown.`;
           { role: "user", content: systemPrompt },
         ], 600);
 
-        if (plan && Array.isArray(plan.steps) && plan.steps.length > 0) {
-          return res.json({ plan, isAiGenerated: true, provider: "huggingface" });
+        const safePlan = validateAgentPlan(plan);
+        if (safePlan) {
+          return res.json({ plan: safePlan, isAiGenerated: true, provider: "huggingface" });
         }
       } catch (hfErr: any) {
         console.warn("Hugging Face agent orchestrator error, falling back:", hfErr?.message);
@@ -1017,8 +1039,9 @@ Return ONLY raw JSON, no markdown.`;
 
         if (response.text) {
           const plan = JSON.parse(response.text.trim());
-          if (plan && plan.steps) {
-            return res.json({ plan, isAiGenerated: true, provider: "gemini" });
+          const safePlan = validateAgentPlan(plan);
+          if (safePlan) {
+            return res.json({ plan: safePlan, isAiGenerated: true, provider: "gemini" });
           }
         }
       } catch (geminiErr: any) {
