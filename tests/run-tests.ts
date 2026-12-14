@@ -6,6 +6,7 @@
 
 import {
   translate,
+  decodeBraille,
   getRaisedDots,
   describeBrailleDots,
   brailleFromDots,
@@ -166,6 +167,22 @@ assert(
   uebG2.success && uebG2.brailleText.includes("⠮") && uebG2.brailleText.includes("⠯"),
   "UEB Grade 2 contracts whole words 'the' (⠮) and 'and' (⠯)"
 );
+
+// Unicode Braille-to-text reverse decoding
+const decodedHello = decodeBraille("⠠⠓⠑⠇⠇⠕", "en-ueb-g1");
+assert(decodedHello.text === "Hello", "UEB Grade 1 reverse decoding handles capital indicator and letters");
+const decodedDigits = decodeBraille("⠼⠁⠃⠉", "en-ueb-g1");
+assert(decodedDigits.text === "123", "UEB reverse decoding handles numeric indicator");
+const decodedHindi = decodeBraille("⠅", "hi-in-g1");
+assert(decodedHindi.text === "क", "Hindi Bharati reverse mapping decodes a supported cell");
+const decodedKannada = decodeBraille("⠅", "kn-in-g1");
+assert(decodedKannada.text === "ಕ", "Kannada Bharati reverse mapping uses the selected script");
+const decodedTamil = decodeBraille("⠅", "ta-in-g1");
+assert(decodedTamil.text === "க", "Tamil Bharati reverse mapping uses the selected script");
+const decodedBengali = decodeBraille("⠅", "bn-in-g1");
+assert(decodedBengali.text === "ক", "Bengali Bharati reverse mapping uses the selected script");
+const unknownBraille = decodeBraille("⣿", "en-ueb-g1");
+assert(unknownBraille.unsupportedCells.length === 1 && unknownBraille.text.includes("�"), "Unknown Braille cells are reported instead of silently discarded");
 
 // Empty text handling
 const emptyRes = translate("", "en-ueb-g1");
