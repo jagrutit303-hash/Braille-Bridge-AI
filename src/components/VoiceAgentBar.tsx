@@ -277,9 +277,9 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
       lower.includes("மீண்டும் சொல்") ||
       lower.includes("আবার বলুন")
     ) {
-      const repeated = repeatLastSpoken();
+      const repeated = repeatLastSpoken({ onEnd: restartContinuousListening, onError: restartContinuousListening });
       if (!repeated) {
-        speakText(phrases.nothingToRepeat, { lang: language, rate: speechSpeed, onError: restartContinuousListening });
+        speakText(phrases.nothingToRepeat, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
       }
       return;
     }
@@ -327,6 +327,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
         },
         onInterim: setInterimText,
         onResult: (finalText) => {
+          stopListening();
           setTranscript(finalText);
           setInterimText("");
           setSignalState("processing");
