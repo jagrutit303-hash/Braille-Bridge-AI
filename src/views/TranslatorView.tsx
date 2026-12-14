@@ -128,23 +128,9 @@ export const TranslatorView: React.FC = () => {
     speakText("Downloaded Braille text file.");
   };
 
-  const handleDownloadBRF = () => {
-    if (!result?.brailleText) return;
-    const blob = new Blob([result.brailleText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${currentTableInfo.id}_output.brf`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setCopyStatus("Downloaded .BRF Braille file.");
-    speakText("Downloaded BRF Braille file for embosser.");
-    setTimeout(() => setCopyStatus(""), 3000);
-  };
-
   const handleReadTranslatorHelp = () => {
     const help =
-      "Braille Translator Guide: Choose an official standard such as Unified English Braille or Bharati Braille for Hindi, Kannada, Tamil, or Bengali. Enter your text and select Translate. You can inspect any cell's 6-dot matrix, download a .BRF file, or toggle the 6-key Perkins simulator using keys S, D, F for dots 3, 2, 1, and J, K, L for dots 4, 5, 6.";
+      "Braille Translator Guide: Choose an official standard such as Unified English Braille or Bharati Braille for Hindi, Kannada, Tamil, or Bengali. Enter your text and select Translate. You can inspect any cell's 6-dot matrix, copy Unicode Braille output, or toggle the 6-key Perkins simulator using keys S, D, F for dots 3, 2, 1, and J, K, L for dots 4, 5, 6.";
     speakText(help);
   };
 
@@ -416,14 +402,16 @@ export const TranslatorView: React.FC = () => {
                 onClick={handleCopy}
                 className="px-3.5 py-1.5 border border-[#3155E7] bg-[#fffefa] text-[#3155E7] text-xs font-bold rounded hover:bg-[#3155E7]/10 transition-colors"
               >
-                Copy Braille
+                Copy Unicode Braille
               </button>
               <button
-                onClick={handleDownloadBRF}
-                className="px-3.5 py-1.5 bg-[#F7F5EF] border border-[#a6aaa2] text-[#202522] text-xs font-bold rounded hover:border-[#3155E7] transition-colors"
-                title="Download Braille Ready Format (.brf) file for embossers and displays"
+                type="button"
+                disabled
+                aria-describedby="brf-unavailable-help"
+                className="px-3.5 py-1.5 bg-[#eeece5] border border-[#a6aaa2] text-[#59685d] text-xs font-bold rounded cursor-not-allowed"
+                title="BRF export is temporarily unavailable because this output is Unicode Braille, not verified BRF encoding."
               >
-                Download .BRF
+                BRF export unavailable
               </button>
               <button
                 onClick={handleDownload}
@@ -451,10 +439,11 @@ export const TranslatorView: React.FC = () => {
             </div>
           )}
 
-          {/* Tactile Hardware Distinction Notice */}
+          {/* Export integrity notice */}
           <div className="p-3.5 bg-[#F7F5EF] border border-[#d8d7d0] rounded text-xs text-[#4b5750] leading-relaxed">
-            <strong className="text-[#202522] block mb-0.5">ℹ Tactile Hardware Notice:</strong>
-            On-screen Braille is rendered as standard 2×3 Unicode characters (U+2800 to U+28FF) for visual inspection, tactile dot parsing, and screen readers. Physical tactile dots require a connected refreshable Braille display (via your screen reader) or a Braille embosser. Use <em>Download .BRF</em> for embossing software.
+            <strong className="text-[#202522] block mb-0.5">Unicode Braille output:</strong>
+            This result contains Unicode Braille characters (U+2800–U+28FF). You can copy it or download the .txt file. BRF export is temporarily unavailable because this app does not yet produce verified, table-aware Braille ASCII output for embossers. Do not rename the .txt file to .brf; that would not make it a valid BRF file.
+            <p id="brf-unavailable-help" className="mt-2">Embosser-ready BRF will be restored only after the selected braille table's output encoding and line formatting have been implemented and tested.</p>
           </div>
 
           {/* Warning banner if unsupported characters */}
