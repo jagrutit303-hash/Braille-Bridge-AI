@@ -197,13 +197,9 @@ function extractXmlReadableText(xml: string): string {
   if (parsed.getElementsByTagName("parsererror").length) return "";
   const elements = Array.from(parsed.getElementsByTagName("*"));
   const paragraphs = elements.filter((el) => ["p", "P"].includes(el.localName));
-  const chunks = paragraphs.map((paragraph) =>
-    Array.from(paragraph.getElementsByTagName("*"))
-      .filter((el) => ["t", "span", "s"].includes(el.localName))
-      .map((el) => el.textContent || "")
-      .join("")
-      .trim()
-  ).filter(Boolean);
+  const chunks = paragraphs
+    .map((paragraph) => (paragraph.textContent || "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
   if (chunks.length) return chunks.join("\n");
   return elements
     .filter((el) => ["t", "title", "h1", "h2", "h3"].includes(el.localName))
@@ -461,21 +457,22 @@ async function extractImageViaOcr(
   file: File,
   onProgress?: (msg: string) => void
 ): Promise<ExtractionResult> {
+  let worker: any = null;
   try {
-    onProgress?.(`Enhancing and scanning "${file.name}" with handwritten-aware OCR…`);
+    onProgress?.(`Enhancing and scanning "${file.name}" with multilingual OCR…`);
     const { createWorker } = await import("tesseract.js");
-    const worker = await createWorker(getOcrLanguagePack());
+    worker = await createWorker(getOcrLanguagePack());
 
     let clean = "";
     const canvas = await renderImageFileToCanvas(file);
     if (canvas) {
       clean = await recognizeCanvasWithHandwritingFallback(worker, canvas);
+      canvas.width = 0;
+      canvas.height = 0;
     } else {
       const ret = await worker.recognize(file);
       clean = (ret?.data?.text || "").trim();
     }
-    await worker.terminate();
-
     const words = clean ? clean.split(/\s+/).length : 0;
     return {
       success: words > 0,
@@ -501,6 +498,10 @@ async function extractImageViaOcr(
       filename: file.name,
       error: `Image OCR error: ${err?.message || "Could not scan image"}`,
     };
+  } finally {
+    if (worker) {
+      try { await worker.terminate(); } catch { /* ignore worker cleanup errors */ }
+    }
   }
 }
 
