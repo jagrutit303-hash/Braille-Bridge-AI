@@ -315,7 +315,7 @@ export async function extractDocumentFile(
  * Heuristic score to pick the clearest OCR pass (prefers readable alphanumeric words over noise)
  */
 export function scoreOcrCandidate(text: string): number {
-  const words = (text || "").match(/[A-Za-z0-9\u0900-\u0DFF]{2,}/g) || [];
+  const words = (text || "").match(/[\p{L}\p{N}]{2,}/gu) || [];
   const junk = (text || "").match(/[~`|\\^_{}]/g) || [];
   return words.length * 4 - junk.length;
 }
