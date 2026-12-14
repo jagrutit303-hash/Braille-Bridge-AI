@@ -88,20 +88,29 @@ Runs `tsc --noEmit` and the **102-test** automated verification suite covering B
 
 ---
 
-## Browser Extension (early MVP)
+## Universal Chrome Extension (Manifest V3)
 
-A lightweight Manifest V3 popup extension is available in `browser-extension/`. It runs locally in the browser and provides basic **English UEB Grade 1** text-to-Braille and Unicode Braille-to-text conversion. It does not request website access or other browser permissions.
+A standalone browser extension is available in `browser-extension/`. It can be loaded unpacked in Chrome and Edge and works on regular webpages after the user invokes it.
 
-### Install in Chrome or Edge (developer mode)
+### Features
+- On-demand webpage and selected-text reading with Play, Pause, Resume, Stop, speech speed, and installed voice selection.
+- Visible article/main text extraction.
+- High contrast, reading mode, text spacing, and font scaling on the active tab.
+- English UEB Grade 1 basic text-to-Braille and Unicode-Braille-to-text conversion.
+- Optional selected-text simplification and page summarization through the existing `/api/agent/answer` backend route.
+- Settings saved with Chrome Sync storage and optional explicit permission for the configured BrailleBridge app origin.
 
-1. Download or clone this repository and open the `browser-extension` folder.
-2. Visit `chrome://extensions` (Chrome) or `edge://extensions`.
+### Install
+1. Download or clone this branch.
+2. Open `chrome://extensions`.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the `browser-extension` folder.
-5. Pin **BrailleBridge AI – Quick Braille** from the extensions menu for easy access.
+5. Pin BrailleBridge AI from Chrome's Extensions menu.
 
-The popup is keyboard-operable and includes labels, live status announcements, copy, and conversion-direction switching. This is an intentionally small starter: it currently supports English UEB Grade 1 basic letters, digits, and common punctuation. It does not yet include Grade 2 contractions, Hindi/Kannada/Tamil/Bengali tables, image recognition, or a screen-reader-tested release. Review converted output before relying on it.
+Configure the deployed app URL in **Extension Settings** and grant access to that origin to enable AI assistance. The backend must be deployed and have its Gemini or Hugging Face provider configured for AI simplification. Summary has a clearly labelled extractive fallback if AI is unavailable.
 
+### Scope
+The extension uses on-demand `activeTab` and `scripting` access rather than continuous access to all sites. Chrome internal pages and protected pages cannot be injected. Braille support is currently limited to basic English UEB Grade 1; this extension does not yet provide Indian-language Braille, Grade 2 contractions, or photo recognition. The scalable SVG logo is used inside the popup; Chrome may display its default extension icon until raster toolbar icon sizes are added. See [extension README](browser-extension/README.md) for permissions, privacy, and details.
 
 ## License
 
