@@ -7,8 +7,11 @@
     if (!style) { style = document.createElement("style"); style.id = STYLE_ID; (document.head || document.documentElement).appendChild(style); }
     const scale = Math.min(1.6, Math.max(0.85, Number(settings.fontScale) || 1));
     style.textContent = `
-      html.bb-high-contrast { filter: contrast(1.35) !important; background:#000 !important; color:#fff !important; }
-      html.bb-high-contrast body, html.bb-high-contrast main, html.bb-high-contrast article { background:#000 !important; color:#fff !important; }
+      html.bb-high-contrast, html.bb-high-contrast body { background:#000 !important; color:#fff !important; }
+      html.bb-high-contrast body * { background-color:transparent !important; color:#fff !important; border-color:#fff !important; }
+      html.bb-high-contrast a { color:#ff0 !important; }
+      html.bb-high-contrast button, html.bb-high-contrast input { background:#222 !important; color:#fff !important; }
+      html.bb-high-contrast img, html.bb-high-contrast video { filter:none !important; }
       html.bb-spacing body, html.bb-spacing p, html.bb-spacing li { line-height:1.8 !important; letter-spacing:.04em !important; word-spacing:.12em !important; }
       html.bb-reading-mode body { max-width: 900px !important; margin: 0 auto !important; padding: 24px !important; font-size: 1.12em !important; }
       html { font-size: ${scale * 100}% !important; }
