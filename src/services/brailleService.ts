@@ -581,18 +581,19 @@ export function decodeBraille(input: string, tableId: string): BrailleDecodeResu
     reverse.set(braille, chars);
   };
 
-  if (tableId.startsWith("en-ueb")) {
+  const isEnglish = info.id.startsWith("en-ueb");
+  if (isEnglish) {
     Object.entries(LATIN_MAP).forEach(([k, v]) => add(v, k));
     Object.entries(DIGIT_MAP).forEach(([k, v]) => add(v, k));
     Object.entries(PUNCTUATION_MAP).forEach(([k, v]) => add(v, k));
-    if (tableId === "en-ueb-g2") {
+    if (info.id === "en-ueb-g2") {
       Object.entries(WHOLE_WORD_CONTRACTIONS).forEach(([k, v]) => add(v, k));
       SUBSTRING_CONTRACTIONS.forEach(([k, v]) => add(v, k));
     }
   } else {
-    const map = tableId === "hi-in-g1" ? BHARATI_DEVANAGARI_MAP
-      : tableId === "kn-in-g1" ? BHARATI_KANNADA_MAP
-      : tableId === "ta-in-g1" ? BHARATI_TAMIL_MAP : BHARATI_BENGALI_MAP;
+    const map = info.id === "hi-in-g1" ? BHARATI_DEVANAGARI_MAP
+      : info.id === "kn-in-g1" ? BHARATI_KANNADA_MAP
+      : info.id === "ta-in-g1" ? BHARATI_TAMIL_MAP : BHARATI_BENGALI_MAP;
     Object.entries(map).sort((a, b) => b[1].length - a[1].length)
       .forEach(([char, braille]) => add(braille, char));
   }
@@ -606,15 +607,15 @@ export function decodeBraille(input: string, tableId: string): BrailleDecodeResu
 
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i];
-    if (cell === " ") { output.push(" "); numberMode = false; capitalNext = false; continue; }
-    if (cell === "\\n" || cell === "\\t") { output.push(cell); numberMode = false; continue; }
-    if (cell === "⠼" && tableId.startsWith("en-ueb")) { numberMode = true; continue; }
-    if (cell === "⠠" && tableId.startsWith("en-ueb")) { capitalNext = true; continue; }
+    if (cell === " " || cell === "⠀") { output.push(" "); numberMode = false; capitalNext = false; continue; }
+    if (cell === "\n" || cell === "\r" || cell === "\t") { output.push(cell); numberMode = false; capitalNext = false; continue; }
+    if (cell === "⠼" && isEnglish) { numberMode = true; continue; }
+    if (cell === "⠠" && isEnglish) { capitalNext = true; continue; }
     const candidates = reverse.get(cell);
     if (!candidates?.length) { unsupportedCells.push(cell); output.push("�"); numberMode = false; continue; }
     if (candidates.length > 1) ambiguousCells.push(i + 1);
     let decoded = candidates[0];
-    if (numberMode && tableId.startsWith("en-ueb")) {
+    if (numberMode && isEnglish) {
       const digit = Object.entries(DIGIT_MAP).find(([, value]) => value === cell)?.[0];
       if (digit) decoded = digit;
       else numberMode = false;
