@@ -1,0 +1,1 @@
+The extension uses the scalable SVG mark in this directory as source artwork. Chrome toolbar raster icon variants can be generated from this SVG when publishing.
