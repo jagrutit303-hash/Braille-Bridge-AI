@@ -1228,7 +1228,12 @@ function getLanguageDisplayName(langCode: string): string {
 // Main Entrypoint: speakText
 // ---------------------------------------------------------------------------
 export function speakText(text: string, options: TTSOptions = {}): void {
-  if (screenReaderCompatibilityMode) return;
+  // Native assistive technology reads live regions in compatibility mode.
+  // Complete the speech lifecycle so continuous microphone capture can resume.
+  if (screenReaderCompatibilityMode) {
+    options.onEnd?.();
+    return;
+  }
   const rawTrimmed = text.trim();
   if (!rawTrimmed) return;
 
