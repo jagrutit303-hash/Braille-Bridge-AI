@@ -248,7 +248,7 @@ const BHARATI_KANNADA_MAP: Record<string, string> = {
   "ಕ": "⠅", "ಖ": "⠨", "ಗ": "⠛", "ಘ": "⠣", "ಙ": "⠬",
   "ಚ": "⠉", "ಛ": "⠡", "ಜ": "⠚", "ಝ": "⠴", "ಞ": "⠒",
   "ಟ": "⠞", "ಠ": "⠹", "ಡ": "⠮", "ಢ": "⠯", "ಣ": "⠝",
-  "ತ": "⠋", "ಥ": "⠹", "ದ": "⠙", "ಧ": "⠮", "ನ": "⠝",
+  "ತ": "⠋", "ಥ": "⠹", "ದ": "⠙", "ধ": "⠮", "ನ": "⠝",
   "ಪ": "⠏", "ಫ": "⠖", "ಬ": "⠃", "ಭ": "⠘", "ಮ": "⠍",
   "ಯ": "⠽", "ರ": "⠗", "ಲ": "⠇", "ವ": "⠧",
   "ಶ": "⠩", "ಷ": "⠯", "ಸ": "⠎", "ಹ": "⠓", "ಳ": "⠸",
@@ -430,10 +430,14 @@ function translateEnglishGrade2(text: string): { braille: string; unsupported: s
 function translateBharati(text: string, map: Record<string, string>): { braille: string; unsupported: string[] } {
   let result = "";
   const unsupported: string[] = [];
+  const chars = Array.from(text);
+  const compoundKeys = Object.keys(map)
+    .filter((key) => Array.from(key).length > 1)
+    .sort((a, b) => Array.from(b).length - Array.from(a).length);
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === " " || ch === "\n" || ch === "\t") {
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === " " || ch === "\n" || ch === "\t" || ch === "\r") {
       result += ch;
       continue;
     }
@@ -454,22 +458,23 @@ function translateBharati(text: string, map: Record<string, string>): { braille:
       continue;
     }
 
-    // Check two-character compound (e.g. क्ष, ज्ञ)
-    if (i + 1 < text.length) {
-      const pair = text.slice(i, i + 2);
-      if (map[pair]) {
-        result += map[pair];
-        i++;
-        continue;
+    // Match the longest mapped grapheme sequence (including conjuncts).
+    let matched = false;
+    for (const key of compoundKeys) {
+      const keyChars = Array.from(key);
+      if (chars.slice(i, i + keyChars.length).join("") === key) {
+        result += map[key];
+        i += keyChars.length - 1;
+        matched = true;
+        break;
       }
     }
+    if (matched) continue;
 
-    // Single character map
     if (map[ch]) {
       result += map[ch];
       continue;
     }
-
     if (PUNCTUATION_MAP[ch]) {
       result += PUNCTUATION_MAP[ch];
       continue;
