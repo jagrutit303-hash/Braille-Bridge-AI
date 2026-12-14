@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { brailleFromDots, describeBrailleDots } from "../services/brailleService";
 import { playEarcon, speakText } from "../services/speechService";
 
@@ -12,6 +12,7 @@ export const PerkinsKeyboard: React.FC<PerkinsKeyboardProps> = ({
   onBackspace,
 }) => {
   const [activeDots, setActiveDots] = useState<number[]>([]);
+  const keyboardRegionRef = useRef<HTMLDivElement>(null);
 
   const toggleDot = (dotNum: number) => {
     const isNowActive = !activeDots.includes(dotNum);
@@ -47,14 +48,16 @@ export const PerkinsKeyboard: React.FC<PerkinsKeyboardProps> = ({
     setActiveDots([]);
   };
 
-  // Keyboard chord listener (keys: S, D, F for dots 3, 2, 1; J, K, L for dots 4, 5, 6; Space/Enter to commit)
+  // Chord input is active only while focus is inside this simulator.
+  // This prevents the Perkins listener from hijacking keys elsewhere in the app.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in standard textarea or input
-      const target = e.target as HTMLElement;
-      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) {
-        return;
-      }
+      const target = e.target as HTMLElement | null;
+      const region = keyboardRegionRef.current;
+      if (!target || !region || !region.contains(target)) return;
+
+      // Let native controls keep their normal Space/Enter behavior.
+      if (target.closest("button, input, textarea, select, a, [contenteditable=true], [role=textbox]")) return;
 
       const key = e.key.toLowerCase();
       if (key === "f") {
@@ -106,8 +109,10 @@ export const PerkinsKeyboard: React.FC<PerkinsKeyboardProps> = ({
 
   return (
     <div
+      ref={keyboardRegionRef}
       data-perkins-active="true"
-      className="p-3 sm:p-4 bg-[#eeece5] border border-[#d8d7d0] rounded-md my-3"
+      tabIndex={0}
+      className="p-3 sm:p-4 bg-[#eeece5] border border-[#d8d7d0] rounded-md my-3 focus-visible:outline focus-visible:outline-2"
       role="region"
       aria-label="Perkins 6-key Braille input keyboard"
     >
