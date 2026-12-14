@@ -8,7 +8,7 @@ type HandlerResponse = { status: (code: number) => HandlerResponse; json: (value
 
 const MODEL = process.env.HF_MODEL || "meta-llama/Llama-3.2-3B-Instruct";
 const TOKEN = process.env.HUGGINGFACE_API_KEY || process.env.HF_TOKEN || "";
-const SUPPORTED_LANGUAGES = new Set(["en", "en-US", "hi", "hi-IN", "kn", "kn-IN", "ta", "ta-IN", "bn", "bn-IN"]);
+const SUPPORTED_LANGUAGES = new Set(["en", "en-US", "en-IN", "hi", "hi-IN", "kn", "kn-IN", "ta", "ta-IN", "bn", "bn-IN"]);
 
 async function generateGroundedExplanation(
   concept: string,
