@@ -115,6 +115,32 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 /**
+ * Select an OCR model from the app's active language. English is included for
+ * mixed-language classroom material. Tesseract downloads open-source traineddata
+ * on first use; this is free but requires a network connection the first time.
+ */
+function getOcrLanguagePack(): string {
+  const languageMap: Record<string, string> = {
+    en: "eng",
+    hi: "hin",
+    kn: "kan",
+    ta: "tam",
+    bn: "ben",
+  };
+  let activeLanguage = "en";
+  try {
+    if (typeof localStorage !== "undefined") {
+      activeLanguage = (localStorage.getItem("braillebridge_language") || "en-US")
+        .split("-")[0].toLowerCase();
+    }
+  } catch {
+    // Use English when browser preferences are unavailable.
+  }
+  const selected = languageMap[activeLanguage] || "eng";
+  return selected === "eng" ? "eng" : `eng+${selected}`;
+}
+
+/**
  * Extract text from a local File (text, markdown, csv, image, or PDF)
  */
 export async function extractDocumentFile(
@@ -319,7 +345,7 @@ async function extractImageViaOcr(
   try {
     onProgress?.(`Enhancing and scanning "${file.name}" with handwritten-aware OCR…`);
     const { createWorker } = await import("tesseract.js");
-    const worker = await createWorker("eng");
+    const worker = await createWorker(getOcrLanguagePack());
 
     let clean = "";
     const canvas = await renderImageFileToCanvas(file);
@@ -365,47 +391,51 @@ async function extractImageViaOcr(
  */
 async function extractScannedPdfViaOcr(
   pdf: any,
-  _filename: string,
+  pageNumbers: number[],
   onProgress?: (msg: string) => void
-): Promise<string> {
-  if (typeof document === "undefined") return "";
+): Promise<Map<number, string>> {
+  const pageResults = new Map<number, string>();
+  if (typeof document === "undefined" || pageNumbers.length === 0) return pageResults;
+
+  let worker: any = null;
   try {
     const { createWorker } = await import("tesseract.js");
-    const worker = await createWorker("eng");
-    const maxOcrPages = Math.min(pdf.numPages || 1, 8);
-    const ocrTexts: string[] = [];
+    worker = await createWorker(getOcrLanguagePack());
 
-    for (let pageNum = 1; pageNum <= maxOcrPages; pageNum++) {
-      onProgress?.(
-        `Scanning page ${pageNum} of ${maxOcrPages} with handwritten & print OCR…`
-      );
-      const page = await pdf.getPage(pageNum);
-      const baseViewport = page.getViewport({ scale: 1.0 });
-      const optimalScale = Math.min(2.6, Math.max(1.8, 1900 / Math.max(baseViewport.width, 1)));
-      const viewport = page.getViewport({ scale: optimalScale });
+    for (const pageNum of pageNumbers) {
+      try {
+        onProgress?.(`Recognizing scanned page ${pageNum} of ${pdf.numPages}…`);
+        const page = await pdf.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1.0 });
+        const optimalScale = Math.min(2.6, Math.max(1.8, 1900 / Math.max(baseViewport.width, 1)));
+        const viewport = page.getViewport({ scale: optimalScale });
 
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) continue;
 
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport }).promise;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
 
-      const pageText = await recognizeCanvasWithHandwritingFallback(worker, canvas);
-      if (pageText) {
-        ocrTexts.push(pageText);
+        const pageText = await recognizeCanvasWithHandwritingFallback(worker, canvas);
+        if (pageText.trim()) pageResults.set(pageNum, pageText.trim());
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch (pageError) {
+        console.warn(`OCR failed for PDF page ${pageNum}:`, pageError);
       }
     }
-
-    await worker.terminate();
-    return ocrTexts.filter(Boolean).join("\n\n").trim();
   } catch (err) {
     console.warn("Scanned PDF OCR fallback error:", err);
-    return "";
+  } finally {
+    if (worker) {
+      try { await worker.terminate(); } catch { /* ignore worker cleanup errors */ }
+    }
   }
+  return pageResults;
 }
 
 /**
@@ -441,19 +471,32 @@ async function extractPdfFile(
     pdfDoc = await loadingTask.promise;
     pageCount = pdfDoc.numPages;
     const pageTexts: string[] = [];
+    const pagesNeedingOcr: number[] = [];
 
     for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+      onProgress?.(`Extracting selectable text from page ${pageNum} of ${pageCount}…`);
       const page = await pdfDoc.getPage(pageNum);
       const textContent = await page.getTextContent();
       let pageStr = "";
       for (const item of textContent.items as any[]) {
-        if (item.str) {
-          pageStr += item.str + (item.hasEOL ? "\n" : " ");
-        }
+        if (item.str) pageStr += item.str + (item.hasEOL ? "\n" : " ");
       }
-      pageTexts.push(pageStr.trim());
+      const cleanPageText = pageStr.trim();
+      pageTexts.push(cleanPageText);
+      // OCR only pages without a usable text layer. This supports mixed PDFs
+      // without duplicating selectable text or skipping scanned pages.
+      if (!cleanPageText || cleanPageText.replace(/[\uFFFD\u0000-\u0008]/g, "").trim().length < 3) {
+        pagesNeedingOcr.push(pageNum);
+      }
     }
 
+    if (pagesNeedingOcr.length > 0) {
+      onProgress?.(`Found ${pagesNeedingOcr.length} scanned or image-only page(s); starting multilingual OCR…`);
+      const ocrPages = await extractScannedPdfViaOcr(pdfDoc, pagesNeedingOcr, onProgress);
+      for (const [pageNum, ocrText] of ocrPages.entries()) {
+        pageTexts[pageNum - 1] = ocrText;
+      }
+    }
     fullText = pageTexts.filter(Boolean).join("\n\n").trim();
   } catch (clientErr) {
     console.warn("Client PDF.js extraction error, trying backend parser:", clientErr);
@@ -519,7 +562,7 @@ async function extractPdfFile(
     pageCount: pageCount || 1,
     wordCount: words,
     charCount: fullText.length,
-    method: "pdfjs-dist native PDF parser",
+    method: "PDF.js text extraction with per-page OCR fallback",
     filename: file.name,
   };
 }
