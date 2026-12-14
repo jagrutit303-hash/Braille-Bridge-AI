@@ -1,75 +1,28 @@
-const letters = {
-  a:"⠁",b:"⠃",c:"⠉",d:"⠙",e:"⠑",f:"⠋",g:"⠛",h:"⠓",i:"⠊",j:"⠚",
-  k:"⠅",l:"⠇",m:"⠍",n:"⠝",o:"⠕",p:"⠏",q:"⠟",r:"⠗",s:"⠎",t:"⠞",
-  u:"⠥",v:"⠧",w:"⠺",x:"⠭",y:"⠽",z:"⠵"
-};
-const digits = {"1":"⠁","2":"⠃","3":"⠉","4":"⠙","5":"⠑","6":"⠋","7":"⠛","8":"⠓","9":"⠊","0":"⠚"};
-const punctuation = {".":"⠲",",":"⠂",";":"⠆",":":"⠒","!":"⠖","?":"⠦","'":"⠄","-":"⠤"};
-const reverseLetters = Object.fromEntries(Object.entries(letters).map(([k,v]) => [v,k]));
-const reversePunctuation = Object.fromEntries(Object.entries(punctuation).map(([k,v]) => [v,k]));
-const reverseDigits = Object.fromEntries(Object.entries(digits).map(([k,v]) => [v,k]));
-
-function encode(text) {
-  let result = "", inNumber = false;
-  for (const ch of text) {
-    if (/\s/.test(ch)) { result += ch; inNumber = false; continue; }
-    if (digits[ch]) { if (!inNumber) result += "⠼"; result += digits[ch]; inNumber = true; continue; }
-    inNumber = false;
-    if (/[A-Z]/.test(ch)) result += "⠠" + letters[ch.toLowerCase()];
-    else if (letters[ch]) result += letters[ch];
-    else if (punctuation[ch]) result += punctuation[ch];
-    else result += ch;
-  }
-  return result;
-}
-
-function decode(braille) {
-  let result = "", capitalNext = false, numberMode = false;
-  for (const cell of braille) {
-    if (cell === " " || cell === "⠀" || cell === "\n" || cell === "\t" || cell === "\r") {
-      result += cell === "⠀" ? " " : cell;
-      capitalNext = false; numberMode = false; continue;
-    }
-    if (cell === "⠠") { capitalNext = true; continue; }
-    if (cell === "⠼") { numberMode = true; continue; }
-    let value = numberMode ? reverseDigits[cell] : undefined;
-    if (value === undefined) { numberMode = false; value = reverseLetters[cell] ?? reversePunctuation[cell]; }
-    if (value === undefined) { result += "�"; capitalNext = false; continue; }
-    result += capitalNext ? value.toUpperCase() : value;
-    capitalNext = false;
-  }
-  return result;
-}
-
-const mode = document.querySelector("#mode");
-const source = document.querySelector("#source");
-const output = document.querySelector("#output");
-const sourceLabel = document.querySelector("#source-label");
-const status = document.querySelector("#status");
-
-mode.addEventListener("change", () => {
-  const decoding = mode.value === "to-text";
-  sourceLabel.textContent = decoding ? "Unicode Braille to decode" : "Text to convert";
-  source.placeholder = decoding ? "Paste Braille, e.g. ⠓⠑⠇⠇⠕" : "Type English text…";
-  source.value = ""; output.value = ""; status.textContent = "";
-});
-document.querySelector("#convert").addEventListener("click", () => {
-  const input = source.value;
-  if (!input.trim()) { status.textContent = "Enter some text first."; return; }
-  output.value = mode.value === "to-braille" ? encode(input) : decode(input);
-  status.textContent = "Conversion finished. Please review the result.";
-});
-document.querySelector("#copy").addEventListener("click", async () => {
-  if (!output.value) { status.textContent = "There is no result to copy."; return; }
-  try { await navigator.clipboard.writeText(output.value); status.textContent = "Result copied."; }
-  catch { status.textContent = "Copy is unavailable in this browser context. Select the result and copy it manually."; }
-});
-document.querySelector("#swap").addEventListener("click", () => {
-  if (!output.value) { status.textContent = "Convert something first."; return; }
-  const converted = output.value;
-  mode.value = mode.value === "to-braille" ? "to-text" : "to-braille";
-  mode.dispatchEvent(new Event("change"));
-  source.value = converted;
-  output.value = "";
-  status.textContent = "Result moved to input. Select Convert.";
-});
+import {encodeBraille,decodeBraille} from "./services/braille.js";
+import {askBrailleBridge} from "./services/api.js";
+const $=s=>document.querySelector(s); let tabId=null,settings={rate:1,fontScale:1,contrast:false,spacing:false,readingMode:false};
+function status(s){$("#status").textContent=s}
+async function activeTab(){const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw Error("No active tab.");tabId=tab.id;return tab}
+async function inject(){const tab=await activeTab();if(!/^https?:/.test(tab.url||""))throw Error("This browser page does not allow extension access. Open a regular website.");try{await chrome.scripting.executeScript({target:{tabId},files:["content.js"]});}catch{throw Error("Chrome blocked access to this page. Try a regular website and allow extension access.");}}
+async function message(payload){await inject();return await chrome.tabs.sendMessage(tabId,payload)}
+async function pageText(){const r=await message({type:"BB_GET_PAGE_TEXT"});if(!r?.ok)throw Error(r?.error||"Could not read this page.");return r.text}
+async function load(){settings=await chrome.storage.sync.get({rate:1,fontScale:1,contrast:false,spacing:false,readingMode:false,enabled:false,apiBaseUrl:""});$("#rate").value=settings.rate;$("#rateValue").textContent=Number(settings.rate).toFixed(1)+"×";$("#toggle").textContent=settings.enabled?"Disable page accessibility":"Enable page accessibility"}
+async function saveAndApply(patch){settings={...settings,...patch};await chrome.storage.sync.set(patch);await message({type:"BB_APPLY_SETTINGS",settings});}
+$("#toggle").addEventListener("click",async()=>{try{await load();settings.enabled=!settings.enabled;await chrome.storage.sync.set({enabled:settings.enabled});if(settings.enabled)await saveAndApply(settings);else await message({type:"BB_APPLY_SETTINGS",settings:{fontScale:1,contrast:false,spacing:false,readingMode:false}});$("#toggle").textContent=settings.enabled?"Disable page accessibility":"Enable page accessibility";status(settings.enabled?"Accessibility enabled on this tab.":"Accessibility effects disabled on this tab.");}catch(e){status(e.message)}});
+$("#readPage").onclick=async()=>{try{await message({type:"BB_SPEAK_PAGE",rate:settings.rate});status("Page reading started.")}catch(e){status(e.message)}};
+$("#readSelection").onclick=async()=>{try{const text=await pageText();const selected=await chrome.scripting.executeScript({target:{tabId},func:()=>window.getSelection()?.toString()||""});const value=selected?.[0]?.result||"";if(!value.trim())throw Error("Select text on the webpage first.");await message({type:"BB_SPEAK_TEXT",text:value,rate:settings.rate});status("Selected text reading started.")}catch(e){status(e.message)}};
+for(const [id,action] of [["pause","pause"],["resume","resume"],["stop","stop"]])$("#"+id).onclick=async()=>{try{await message({type:"BB_SPEECH_CONTROL",action});status("Speech "+action+" applied.")}catch(e){status(e.message)}};
+$("#rate").oninput=async()=>{settings.rate=Number($("#rate").value);$("#rateValue").textContent=settings.rate.toFixed(1)+"×";await chrome.storage.sync.set({rate:settings.rate})};
+async function assist(kind){try{const tab=await activeTab();const full=await pageText();let selected="";if(kind==="simplify"){const r=await chrome.scripting.executeScript({target:{tabId},func:()=>window.getSelection()?.toString()||""});selected=r?.[0]?.result||"";if(!selected.trim())throw Error("Select text on the webpage first.");}const query=kind==="simplify"?"Simplify this selected text into clear, easy-to-understand language. Preserve its meaning and important facts.": "Summarize this webpage in concise, accessible language. Include the main points.";$("#aiResult").textContent="Contacting your BrailleBridge AI app…";const result=await askBrailleBridge(settings.apiBaseUrl,query,kind==="simplify"?selected:full);$("#aiResult").textContent=result.answer;status("AI response received ("+(result.sourceType||"app") +").");}catch(e){$("#aiResult").textContent=e.message;status(e.message)}}
+$("#simplify").onclick=()=>assist("simplify");$("#summarize").onclick=()=>assist("summarize");
+$("#speakResult").onclick=async()=>{const text=$("#aiResult").textContent;if(!text.trim())return;try{await message({type:"BB_SPEAK_TEXT",text,rate:settings.rate});}catch(e){status(e.message)}};
+$("#toBraille").onclick=()=>{$("#brailleOutput").value=encodeBraille($("#brailleInput").value);status("Converted to basic English Braille. Review output.")};
+$("#toText").onclick=()=>{$("#brailleOutput").value=decodeBraille($("#brailleInput").value);status("Decoded Unicode Braille. Review output.")};
+$("#copyBraille").onclick=async()=>{try{await navigator.clipboard.writeText($("#brailleOutput").value);status("Braille result copied.")}catch{status("Copy unavailable; select and copy the result manually.")}};
+async function toggleSetting(key){try{const next=!settings[key];await saveAndApply({[key]:next});status(key+" "+(next?"enabled":"disabled")+" on this tab.")}catch(e){status(e.message)}}
+$("#contrast").onclick=()=>toggleSetting("contrast");$("#spacing").onclick=()=>toggleSetting("spacing");$("#reading").onclick=()=>toggleSetting("readingMode");
+$("#fontUp").onclick=async()=>{try{await saveAndApply({fontScale:Math.min(1.6,Number(settings.fontScale||1)+.1)});status("Text size increased.")}catch(e){status(e.message)}};
+$("#fontDown").onclick=async()=>{try{await saveAndApply({fontScale:Math.max(.85,Number(settings.fontScale||1)-.1)});status("Text size decreased.")}catch(e){status(e.message)}};
+$("#settings").onclick=()=>chrome.runtime.openOptionsPage();
+$("#openApp").onclick=async()=>{if(settings.apiBaseUrl)chrome.tabs.create({url:settings.apiBaseUrl});else{status("Set the app URL in Extension Settings first.");chrome.runtime.openOptionsPage()}};
+load().catch(e=>status(e.message));
