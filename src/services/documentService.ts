@@ -5,11 +5,13 @@
  */
 
 import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { getActiveLanguage } from "./speechService";
 
 // Serve worker from local Express server rather than external CDN
 if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  // Bundle the worker with Vite so PDF parsing also works on static hosting.
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 }
 
 export interface ExtractionResult {
