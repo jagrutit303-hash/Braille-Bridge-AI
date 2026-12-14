@@ -7,7 +7,7 @@ const reversePunctuation=Object.fromEntries(Object.entries(punctuation).map(([k,
 export function encodeBraille(input) {
  let out="", number=false;
  for (const ch of input) {
-  if (/\\s/.test(ch)) { out+=ch; number=false; continue; }
+  if (/\s/.test(ch)) { out+=ch; number=false; continue; }
   if (digits[ch]) { if(!number) out+="⠼"; out+=digits[ch]; number=true; continue; }
   number=false;
   if (/[A-Z]/.test(ch)) out+="⠠"+letters[ch.toLowerCase()];
@@ -18,7 +18,7 @@ export function encodeBraille(input) {
 export function decodeBraille(input) {
  let out="", capital=false, number=false;
  for (const cell of input) {
-  if (cell===" "||cell==="⠀"||cell==="\\n"||cell==="\\r"||cell==="\\t") { out+=cell==="⠀"?" ":cell; capital=false; number=false; continue; }
+  if (cell===" "||cell==="⠀"||cell==="\n"||cell==="\r"||cell==="\t") { out+=cell==="⠀"?" ":cell; capital=false; number=false; continue; }
   if(cell==="⠠"){capital=true;continue;} if(cell==="⠼"){number=true;continue;}
   let value=number?reverseDigits[cell]:undefined;
   if(value===undefined){number=false;value=reverseLetters[cell]??reversePunctuation[cell];}
