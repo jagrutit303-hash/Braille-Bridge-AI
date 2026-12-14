@@ -5,6 +5,7 @@
  */
 
 import { getActiveLanguage } from "./speechService";
+import { formatRetrievedConceptFallback, retrieveStudyPassages } from "./ragService";
 
 export interface QuizQuestion {
   question: string;
@@ -25,6 +26,8 @@ export interface ExplainResult {
   explanation: string;
   isAiGenerated: boolean;
   error?: string;
+  grounded?: boolean;
+  sourceSections?: number[];
 }
 
 export const MAX_STUDY_FILE_SIZE = 15 * 1024 * 1024; // 15 Megabytes
@@ -115,7 +118,8 @@ export async function askNotesQuestion(
 export async function explainDifficultConcept(
   concept: string,
   context: string,
-  targetLanguage?: string
+  targetLanguage?: string,
+  filename = "your uploaded document"
 ): Promise<ExplainResult> {
   if (!concept || !concept.trim()) {
     return {
@@ -130,7 +134,7 @@ export async function explainDifficultConcept(
     const res = await fetch("/api/study/explain", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ concept, context, targetLanguage: activeLang }),
+      body: JSON.stringify({ concept, context, targetLanguage: activeLang, filename }),
     });
 
     if (!res.ok) {
@@ -141,9 +145,11 @@ export async function explainDifficultConcept(
     return {
       explanation: data.explanation,
       isAiGenerated: Boolean(data.isAiGenerated),
+      grounded: Boolean(data.grounded),
+      sourceSections: Array.isArray(data.sourceSections) ? data.sourceSections : [],
     };
   } catch {
-    return clientSideExplainConcept(concept, context);
+    return clientSideExplainConcept(concept, context, filename);
   }
 }
 
@@ -192,46 +198,22 @@ export function extractKeyTakeaways(context: string): string[] {
   return takeaways;
 }
 
-function clientSideExplainConcept(concept: string, context: string): ExplainResult {
-  const { phrase, terms } = normalizeSearchQuery(concept);
-  const label = phrase || concept.trim();
-
+function clientSideExplainConcept(concept: string, context: string, filename: string): ExplainResult {
+  const label = concept.trim();
   if (!context || !context.trim()) {
     return {
       explanation: `No study notes are currently uploaded. Please upload a PDF or text file first so I can explain "${label}" from your material.`,
       isAiGenerated: false,
+      grounded: false,
     };
   }
 
-  const units = context
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 12);
-
-  const matched = units
-    .map((u) => {
-      const l = u.toLowerCase();
-      let score = 0;
-      if (phrase && l.includes(phrase)) score += 5;
-      for (const t of terms) if (l.includes(t)) score += 2;
-      return { u, score };
-    })
-    .filter((m) => m.score >= 2)
-    .sort((a, b) => b.score - a.score);
-
-  if (matched.length > 0) {
-    return {
-      explanation: `Grounded explanation of "${label}" from your notes:\n\n${matched
-        .slice(0, 3)
-        .map((m) => m.u)
-        .join(" ")}`,
-      isAiGenerated: false,
-    };
-  }
-
+  const passages = retrieveStudyPassages(label, context, 4);
   return {
-    explanation: `Note: "${label}" was not found directly inside the uploaded text. Check spelling or inspect the extracted text preview.`,
+    explanation: formatRetrievedConceptFallback(label, filename, passages),
     isAiGenerated: false,
+    grounded: passages.length > 0,
+    sourceSections: passages.map((passage) => passage.section),
   };
 }
 
