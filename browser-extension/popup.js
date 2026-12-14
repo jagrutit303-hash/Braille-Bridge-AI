@@ -66,10 +66,10 @@ document.querySelector("#copy").addEventListener("click", async () => {
 });
 document.querySelector("#swap").addEventListener("click", () => {
   if (!output.value) { status.textContent = "Convert something first."; return; }
-  source.value = output.value;
+  const converted = output.value;
   mode.value = mode.value === "to-braille" ? "to-text" : "to-braille";
   mode.dispatchEvent(new Event("change"));
-  source.value = output.value;
+  source.value = converted;
   output.value = "";
   status.textContent = "Result moved to input. Select Convert.";
 });
