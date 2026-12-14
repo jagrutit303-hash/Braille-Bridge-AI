@@ -365,11 +365,11 @@ Modern screen readers rely on the accessibility tree (DOM exposure via WAI-ARIA)
     setSignalState("processing");
     setSignalMessage(`Explaining "${conceptQuery}"…`);
 
-    const res = await explainDifficultConcept(conceptQuery, docResult?.text || "", activeLang);
+    const res = await explainDifficultConcept(conceptQuery, docResult?.text || "", activeLang, docResult?.filename || "your uploaded document");
     setConceptExplanation(res.explanation);
     setIsExplaining(false);
     setSignalState("success");
-    setSignalMessage(`Explanation ready for "${conceptQuery}".`);
+    setSignalMessage(res.grounded === false ? `Could not find "${conceptQuery}" in the extracted document passages.` : `Explanation ready for "${conceptQuery}" using retrieved study passages.`);
     speakText(res.explanation, { lang: activeLang, rate: speechSpeed });
   };
 
