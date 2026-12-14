@@ -14,7 +14,7 @@ const RAG_STOP_WORDS = new Set([
   "be", "been", "being", "do", "does", "did", "the", "an", "a", "in", "on", "at", "to", "of", "for",
   "with", "by", "from", "about", "into", "define", "explain", "describe", "tell", "me", "please", "can",
   "you", "give", "mean", "meaning", "understand", "notes", "document", "uploaded", "file", "pdf", "text",
-  "this", "that", "these", "those", "there", "it", "its", "concept", "study",
+  "this", "that", "these", "those", "there", "it", "its", "concept",
   // Hindi
   "क्या", "कैसे", "कब", "कहाँ", "कौन", "क्यों", "है", "हैं", "था", "थे", "थी", "में", "पर", "से",
   "को", "का", "की", "के", "और", "या", "एक", "यह", "वह", "इस", "उस", "बारे", "बताइए", "बताओ",
