@@ -133,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
-                  {lang.nativeName} ({lang.name})
+                  {lang.nativeName === lang.name ? lang.name : `${lang.nativeName} (${lang.name})`}
                 </option>
               ))}
             </select>
@@ -188,7 +188,7 @@ export const Header: React.FC<HeaderProps> = ({
       </header>
 
       {/* Mobile & Compact Tablet Nav Bar */}
-      <div className="xl:hidden flex items-center overflow-x-auto gap-2 px-3 sm:px-4 py-2 border-b border-[#d8d7d0] bg-[#eeece5]">
+      <div className="xl:hidden flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2 border-b border-[#d8d7d0] bg-[#eeece5]">
         {navItems.map((item) => (
           <button
             key={item.id}
