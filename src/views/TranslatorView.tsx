@@ -222,7 +222,7 @@ export const TranslatorView: React.FC = () => {
                 }`}
                 title={`Load sample for ${tbl.name}`}
               >
-                {tbl.name.split(" ")[0]}
+                {tbl.id === "en-ueb-g1" ? "English UEB Grade 1" : tbl.id === "en-ueb-g2" ? "English UEB Grade 2" : tbl.name.split(" (")[0]}
               </button>
             ))}
             <button
