@@ -87,6 +87,31 @@ Object.values(BRAILLE_TABLES).forEach((tbl) => {
   );
 });
 
+// The built-in maps must disclose their experimental, non-Liblouis status.
+const experimentalResult = translate("क", "hi-in-g1");
+assert(
+  experimentalResult.method.includes("experimental") &&
+    Boolean(experimentalResult.warning?.includes("not been verified")),
+  "Indic translation identifies the built-in mapping as experimental and unverified"
+);
+
+// Code-point iteration must preserve supported conjunct keys and avoid splitting surrogate pairs.
+const hindiConjunct = translate("क्ष", "hi-in-g1");
+assert(
+  hindiConjunct.brailleText === "⠅⠯",
+  "Hindi conjunct sequence is matched as a complete mapped sequence"
+);
+const bengaliDha = translate("ধ", "bn-in-g1");
+assert(
+  bengaliDha.brailleText === "⠮" && !(bengaliDha.unsupportedChars || []).includes("ধ"),
+  "Bengali dha uses its Bengali code point rather than a Kannada lookalike"
+);
+const emojiInput = translate("🙂", "hi-in-g1");
+assert(
+  (emojiInput.unsupportedChars || []).includes("🙂"),
+  "Unsupported supplementary Unicode characters are reported as one code point"
+);
+
 // UEB Grade 1 translation
 const uebG1 = translate("hello 123", "en-ueb-g1");
 assert(
