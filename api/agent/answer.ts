@@ -78,7 +78,7 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
     const extensionAnswer = await askFreeModel(instruction, language, activeDocument.text);
     if (extensionAnswer) return res.status(200).json({ answer: extensionAnswer, grounded: true, sourceType: "webpage", mode: extensionAction });
     if (extensionAction === "summarize") {
-      const excerpts = activeDocument.text.split(/(?<=[.!?।])\\s+|\\n+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 4);
+      const excerpts = activeDocument.text.split(/(?<=[.!?।])\s+|\n+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 4);
       return res.status(200).json({ answer: excerpts.join(" "), grounded: true, sourceType: "webpage", mode: "extractive-summary", notice: "AI provider unavailable; this is an extractive preview, not an AI summary." });
     }
     return res.status(503).json({ error: "AI simplification is unavailable because no working AI provider is configured." });
@@ -91,11 +91,11 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
   if (activeDocument?.text) {
     const text = activeDocument.text;
     if (/summar(y|ize|ise)|overview|main points/i.test(query)) {
-      const sentences = text.split(/(?<=[.!?।])\\s+|\\n+/).map((s: string) => s.trim()).filter(Boolean);
+      const sentences = text.split(/(?<=[.!?।])\s+|\n+/).map((s: string) => s.trim()).filter(Boolean);
       return res.status(200).json({ answer: "Summary of " + activeDocument.filename + ": " + sentences.slice(0, 5).join(" "), grounded: true, sourceType: "document" });
     }
     const tokens = lower.replace(/[^\\p{L}\\p{N}\\s]/gu, " ").split(/\\s+/).filter((t: string) => t.length > 2 && !["what", "where", "when", "which", "from", "with", "about", "this", "that", "does", "have"].includes(t));
-    const lines = text.split(/(?<=[.!?।])\\s+|\\n+/).filter((s: string) => s.trim().length > 8);
+    const lines = text.split(/(?<=[.!?।])\s+|\n+/).filter((s: string) => s.trim().length > 8);
     const matches = lines.filter((line: string) => tokens.some((token: string) => line.toLowerCase().includes(token)));
     if (matches.length) return res.status(200).json({ answer: "From " + activeDocument.filename + ": " + matches.slice(0, 4).join(" "), grounded: true, sourceType: "document" });
     return res.status(200).json({ answer: "I couldn't find that answer in the uploaded document. Try different keywords or ask me to read or summarize the document.", grounded: false, sourceType: "document", suggestedPage: "study", suggestedPageLabel: "Open Study Companion" });
