@@ -53,7 +53,9 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [continuousMode, setContinuousMode] = useState<boolean>(true);
   const continuousModeRef = useRef<boolean>(true);
+  const pendingStepRef = useRef<AgentStep | null>(null);
   continuousModeRef.current = continuousMode;
+  pendingStepRef.current = pendingStep;
   const [transcript, setTranscript] = useState<string>("");
   const [interimText, setInterimText] = useState<string>("");
   const [signalState, setSignalState] = useState<SignalState>("idle");
@@ -146,7 +148,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   };
 
   const restartContinuousListening = () => {
-    if (!continuousModeRef.current || pendingStep || isRecording) return;
+    if (!continuousModeRef.current || pendingStepRef.current || isRecording) return;
     const started = startListening(
       {
         onStart: () => { setIsRecording(true); setSignalState("listening"); setSignalMessage(phrases.listeningPrompt); },
