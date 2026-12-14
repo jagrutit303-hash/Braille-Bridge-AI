@@ -275,7 +275,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     ) {
       const repeated = repeatLastSpoken();
       if (!repeated) {
-        speakText(phrases.nothingToRepeat, { lang: language, rate: speechSpeed });
+        speakText(phrases.nothingToRepeat, { lang: language, rate: speechSpeed, onError: restartContinuousListening });
       }
       return;
     }
@@ -297,7 +297,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
       if (plan.steps.length === 0) {
         setSignalState("idle");
         setStatusMessage(plan.explanation);
-        speakText(plan.explanation, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening });
+        speakText(plan.explanation, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
         isExecutingRef.current = false;
         return;
       }
@@ -364,7 +364,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
           ? `${collectedMessages.join(" ")} ${prompt}`
           : prompt;
         setStatusMessage(combined);
-        speakText(combined, { lang: latestLang, rate: speechSpeed, onEnd: restartContinuousListening });
+        speakText(combined, { lang: latestLang, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
         isExecutingRef.current = false;
         return;
       }
@@ -396,7 +396,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     setSignalState("success");
     setStatusMessage(summary);
     playEarcon("success");
-    speakText(summary, { lang: latestLang, rate: speechSpeed, onEnd: restartContinuousListening });
+    speakText(summary, { lang: latestLang, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
     isExecutingRef.current = false;
 
     addAgentAuditEntry({
@@ -438,7 +438,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     } else {
       setSignalState(result.success ? "success" : "error");
       playEarcon(result.success ? "success" : "warning");
-      speakText(result.message, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening });
+      speakText(result.message, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
       isExecutingRef.current = false;
     }
   };
@@ -449,7 +449,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     setSignalState("idle");
     const msg = phrases.actionCanceled;
     setStatusMessage(msg);
-    speakText(msg, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening });
+    speakText(msg, { lang: language, rate: speechSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
     playEarcon("stop");
     isExecutingRef.current = false;
 
