@@ -30,7 +30,7 @@
     });
     const parts = []; let node;
     while ((node = walker.nextNode()) && parts.join(" ").length < 30000) parts.push(node.nodeValue.trim());
-    return parts.join(" ").replace(/\\s+/g, " ").slice(0, 30000);
+    return parts.join(" ").replace(/\s+/g, " ").slice(0, 30000);
   }
   function speak(text, rate) {
     if (!("speechSynthesis" in window)) return { ok:false, error:"Speech synthesis is not supported in this browser." };
