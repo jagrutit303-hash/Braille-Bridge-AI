@@ -535,16 +535,18 @@ export function translate(text: string, tableId: string): TranslationResult {
     success: true,
     brailleText: res.braille,
     originalText: text,
-    method: "Liblouis-compliant table engine",
+    method: "Built-in experimental mapping (not Liblouis)",
     tableUsed: info.table,
     language: info.name,
     languageCode: info.languageCode,
     script: info.script,
     unsupportedChars: res.unsupported,
-    warning:
-      res.unsupported.length > 0
-        ? `Some characters (${res.unsupported.join(", ")}) do not have direct mappings in ${info.name}.`
-        : undefined,
+    warning: [
+      "This built-in mapping is experimental and has not been verified against official Liblouis/Bharati reference tables. Do not use it as the sole source for exams, official documents, or embossing.",
+      ...(res.unsupported.length > 0
+        ? [`Some characters (${res.unsupported.join(", ")}) do not have direct mappings in ${info.name}.`]
+        : []),
+    ].join(" "),
     cellCount: brailleCells,
   };
 }
