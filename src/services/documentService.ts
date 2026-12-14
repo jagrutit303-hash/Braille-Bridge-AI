@@ -7,12 +7,6 @@
 import * as pdfjsLib from "pdfjs-dist";
 import { getActiveLanguage } from "./speechService";
 
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-// Bundle the PDF.js worker as a Vite asset so it works on static hosting and Vercel.
-if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-}
 
 export interface ExtractionResult {
   success: boolean;
@@ -585,8 +579,13 @@ async function extractPdfFile(
   let fullText = "";
   let pageCount = 0;
 
-  // 1. Primary extraction with local pdf.worker.min.mjs
+  // 1. Primary extraction with the Vite-bundled PDF.js worker. Load the URL module lazily
+  // so Node-based tests do not import Vite's ?url asset syntax at module startup.
   try {
+    if (typeof window !== "undefined") {
+      const workerAsset = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = workerAsset.default;
+    }
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) });
     pdfDoc = await loadingTask.promise;
     pageCount = pdfDoc.numPages;
