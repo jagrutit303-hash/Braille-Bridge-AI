@@ -507,7 +507,7 @@ Modern screen readers rely on the accessibility tree (DOM exposure via WAI-ARIA)
               <span>{isLoadingDoc ? "Extracting…" : "Choose File…"}</span>
               <input
                 type="file"
-                accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"
+                accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.gif,.docx,.pptx,.odt,.epub,.html,.htm,.xml,.srt,.vtt"
                 onChange={handleFileUpload}
                 className="sr-only"
               />
