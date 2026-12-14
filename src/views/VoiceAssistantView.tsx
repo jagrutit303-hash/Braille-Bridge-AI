@@ -149,7 +149,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   };
 
   const restartContinuousListening = () => {
-    if (!voiceSessionEnabledRef.current || !continuousModeRef.current || pendingStepRef.current) return;
+    if (!voiceSessionEnabledRef.current || !continuousModeRef.current) return;
     const started = startListening(
       {
         onStart: () => { setIsRecording(true); setSignalState("listening"); setSignalMessage(phrases.listeningPrompt); },
@@ -211,6 +211,21 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
 
   const executeVoiceCommand = async (rawCommand?: string) => {
     const command = (rawCommand ?? transcript).trim();
+    if (pendingStepRef.current) {
+      const normalized = command.toLowerCase().trim().replace(/[.!?]+$/, "");
+      if (/^(yes|yes please|confirm|proceed|continue|ok|okay|हाँ|हां|ಸರಿ|ಹೌದು|ஆம்|சரி|হ্যাঁ|ঠিক আছে)$/.test(normalized)) {
+        await handleConfirmPending();
+        return;
+      }
+      if (/^(no|no thanks|cancel|stop|ರದ್ದು|ಬೇಡ|வேண்டாம்|இல்லை|না|বাতিল|रद्द|नहीं)$/.test(normalized)) {
+        handleCancelPending();
+        return;
+      }
+      const prompt = phrases.permissionRequired(pendingStepRef.current.description);
+      setSignalMessage(prompt);
+      speakText(prompt, { lang: language, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
+      return;
+    }
     if (!command) {
       setSignalState("error");
       setSignalMessage("Please speak or type a command first.");
