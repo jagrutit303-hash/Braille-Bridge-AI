@@ -369,7 +369,7 @@ Modern screen readers rely on the accessibility tree (DOM exposure via WAI-ARIA)
     setConceptExplanation(res.explanation);
     setIsExplaining(false);
     setSignalState("success");
-    setSignalMessage(res.grounded === false ? `Could not find "${conceptQuery}" in the extracted document passages.` : `Explanation ready for "${conceptQuery}" using retrieved study passages.`);
+    setSignalMessage(res.grounded === false ? `Could not find "${conceptQuery}" in the extracted document passages.` : `Explanation ready for "${conceptQuery}". Retrieved source section(s): ${res.sourceSections?.join(", ") || "matched passages"}.`);
     speakText(res.explanation, { lang: activeLang, rate: speechSpeed });
   };
 
