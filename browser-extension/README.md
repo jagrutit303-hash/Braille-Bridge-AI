@@ -9,7 +9,7 @@
 
 ## Features
 - On-demand page reading and selected-text reading using Chrome's Web Speech API.
-- Pause, resume, stop, and adjustable speech rate.
+- Pause, resume, stop, adjustable speech rate, and selection from voices installed in the browser/operating system.
 - On-demand extraction of visible article/main text.
 - High contrast, reading mode, text spacing, and font scaling applied to the current tab.
 - Basic English UEB Grade 1 text/Unicode-Braille conversion.
@@ -18,7 +18,7 @@
 - No always-on host access, browsing-history access, or automatic page collection.
 
 ## Connect the existing app
-Open Extension Settings and enter the deployed BrailleBridge app's origin/base URL (for example `https://your-app.example`). Use **Allow connection to this app** to grant optional host access. The extension calls the repository's existing `/api/agent/answer` route. No API key is embedded in the extension. The backend may return deterministic fallbacks if its configured AI provider is unavailable.
+Open Extension Settings and enter the deployed BrailleBridge app's origin/base URL (for example `https://your-app.example`). Use **Allow connection to this app** to grant optional host access. The extension calls the repository's existing `/api/agent/answer` route. No API key is embedded in the extension. The existing backend uses its configured Gemini or Hugging Face provider for AI rewriting. If no provider is available, simplification reports that it is unavailable; summarization falls back to a clearly labelled extractive preview.
 
 ## Limitations
 - The extension asks for page access only when the user invokes a feature, via `activeTab` and `scripting`. Chrome internal pages, the Chrome Web Store, and some protected pages cannot be injected.
