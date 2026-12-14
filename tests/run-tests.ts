@@ -1348,6 +1348,25 @@ assert(
   ragMatches.length > 0 && ragMatches[0].text.toLowerCase().includes("photosynthesis"),
   "RAG retrieval ranks passages relevant to the requested concept"
 );
+// Native-script retrieval checks for every supported language.
+const multilingualRagCases = [
+  ["English", "Explain photosynthesis", "Photosynthesis converts light energy into chemical energy."],
+  ["Hindi", "प्रकाश संश्लेषण के बारे में बताइए", "प्रकाश संश्लेषण पौधों में भोजन बनाने की प्रक्रिया है।"],
+  ["Kannada", "ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆಯ ಬಗ್ಗೆ ವಿವರಿಸಿ", "ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ ಸಸ್ಯಗಳು ಆಹಾರ ತಯಾರಿಸುವ ಪ್ರಕ್ರಿಯೆಯಾಗಿದೆ."],
+  ["Tamil", "ஒளிச்சேர்க்கையை பற்றி சொல்லுங்கள்", "ஒளிச்சேர்க்கை என்பது தாவரங்கள் உணவு தயாரிக்கும் செயல்முறை."],
+  ["Bengali", "সালোকসংশ্লেষণ সম্পর্কে বলুন", "সালোকসংশ্লেষণ হলো উদ্ভিদের খাদ্য তৈরির প্রক্রিয়া।"],
+] as const;
+for (const [language, query, source] of multilingualRagCases) {
+  assert(
+    retrieveStudyPassages(query, source).length > 0,
+    `Multilingual RAG retrieves relevant native-script passages for ${language}`
+  );
+}
+assert(
+  retrieveStudyPassages("ಅಧ್ಯಯನದ ಬಗ್ಗೆ ಹೇಳಿರಿ", "ಅಧ್ಯಯನವು ಕಲಿಕೆಯ ಒಂದು ಭಾಗವಾಗಿದೆ.").length > 0,
+  "Kannada case endings and broad request wording retain the meaningful topic token"
+);
+
 assert(
   retrieveStudyPassages("tectonic plate movement", ragDocument).length === 0,
   "RAG retrieval returns no passage when the concept is absent from the uploaded notes"
