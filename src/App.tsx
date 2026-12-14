@@ -16,12 +16,9 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import {
   stopSpeaking,
-  isSpeaking,
-  getPlaybackState,
-  pauseSpeaking,
-  resumeSpeaking,
   getActiveLanguage,
   setActiveLanguage,
+  setScreenReaderCompatibilityMode,
 } from "./services/speechService";
 import {
   fetchUserPreferencesFromCloud,
@@ -74,6 +71,13 @@ export default function App() {
     }
   });
   const [speechSpeed, setSpeechSpeed] = useState<number>(1.0);
+  const [screenReaderMode, setScreenReaderMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("braillebridge_screen_reader_mode") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [pageAnnouncement, setPageAnnouncement] = useState<string>("Loaded Home page");
 
   // Restore persisted user preferences & one-time session on boot
@@ -125,6 +129,15 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    setScreenReaderCompatibilityMode(screenReaderMode);
+    try {
+      localStorage.setItem("braillebridge_screen_reader_mode", String(screenReaderMode));
+    } catch {
+      // Storage may be unavailable; the setting still applies for this session.
+    }
+  }, [screenReaderMode]);
+
   // Sync High Contrast, Color Vision Deficiency Mode & Font Scaling onto root <html>
   useEffect(() => {
     const htmlEl = document.documentElement;
@@ -172,71 +185,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Keyboard shortcut listener for universal navigation & speech silence (Escape / Space outside controls)
+  // Do not globally capture Space or browser-reserved Alt+number shortcuts.
+  // Native controls, screen readers, and Perkins input retain their keyboard behavior.
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        stopSpeaking();
-      } else if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (e.repeat) {
-          e.preventDefault();
-          return;
-        }
-        const active = document.activeElement as HTMLElement | null;
-        const tag = active?.tagName || "";
-        const role = active?.getAttribute("role") || "";
-        const isInteractiveControl =
-          ["INPUT", "TEXTAREA", "SELECT", "OPTION", "BUTTON", "A"].includes(tag) ||
-          Boolean(active?.isContentEditable) ||
-          Boolean(active?.closest?.("input, textarea, select, button, a, [role='button'], [role='tab'], [role='menuitem'], [data-perkins-active='true']")) ||
-          ["button", "tab", "menuitem", "switch", "checkbox", "radio"].includes(role);
-        const perkinsActive = Boolean(document.querySelector('[data-perkins-active="true"]'));
-
-        if (!isInteractiveControl && !perkinsActive) {
-          e.preventDefault();
-          const state = getPlaybackState();
-          if (state === "speaking") {
-            pauseSpeaking();
-          } else if (state === "paused") {
-            resumeSpeaking();
-          } else {
-            window.dispatchEvent(new CustomEvent("braillebridge-space-read"));
-          }
-        }
-      }
-      if (e.altKey) {
-        if (e.key === "1") {
-          e.preventDefault();
-          handleNavigate("home");
-        } else if (e.key === "2") {
-          e.preventDefault();
-          handleNavigate("translator");
-        } else if (e.key === "3") {
-          e.preventDefault();
-          handleNavigate("study");
-        } else if (e.key === "4") {
-          e.preventDefault();
-          handleNavigate("planner");
-        } else if (e.key === "5") {
-          e.preventDefault();
-          handleNavigate("games");
-        } else if (e.key === "6") {
-          e.preventDefault();
-          handleNavigate("notice");
-        } else if (e.key === "7") {
-          e.preventDefault();
-          handleNavigate("about");
-        } else if (e.key === "8") {
-          e.preventDefault();
-          handleNavigate("voice");
-        } else if (e.key === "9" || e.key === "d" || e.key === "D") {
-          e.preventDefault();
-          handleNavigate("dashboard");
-        }
-      }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") stopSpeaking();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
   }, []);
 
   return (
@@ -274,6 +230,8 @@ export default function App() {
         onToggleContrast={() => setIsHighContrast(!isHighContrast)}
         colorVisionMode={colorVisionMode}
         onColorVisionModeChange={setColorVisionMode}
+        screenReaderMode={screenReaderMode}
+        onScreenReaderModeChange={setScreenReaderMode}
       />
 
       {/* Main Content Pages (bottom padding prevents floating Voice Agent pill overlap) */}
