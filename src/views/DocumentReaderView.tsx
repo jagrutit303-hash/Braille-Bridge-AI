@@ -231,7 +231,7 @@ export const DocumentReaderView: React.FC = () => {
             <span>Browse Files…</span>
             <input
               type="file"
-              accept=".txt,.md,.csv,.pdf,.rst,.json,.png,.jpg,.jpeg,.webp,.bmp,image/*"
+              accept=".pdf,.docx,.pptx,.odt,.epub,.txt,.md,.csv,.json,.rst,.log,.html,.htm,.xml,.srt,.vtt,.png,.jpg,.jpeg,.webp,.bmp,.gif,.tif,.tiff,image/*"
               onChange={handleFileUpload}
               className="sr-only"
             />
