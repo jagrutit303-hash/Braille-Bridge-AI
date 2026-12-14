@@ -416,6 +416,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
 
   const confirmPendingStep = async () => {
     if (!pendingPermissionStep || !activePlan) return;
+    isExecutingRef.current = true;
     const step = pendingPermissionStep;
     setPendingPermissionStep(null);
 
@@ -449,6 +450,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
   };
 
   const cancelPendingStep = () => {
+    isExecutingRef.current = true;
     const step = pendingPermissionStep;
     setPendingPermissionStep(null);
     setSignalState("idle");
