@@ -1,5 +1,5 @@
 type HandlerRequest = { method?: string; body?: any };
-type HandlerResponse = { status: (code: number) => HandlerResponse; json: (value: any) => void };
+type HandlerResponse = { status: (code: number) => HandlerResponse; json: (value: any) => void; setHeader?: (name: string, value: string) => void; end?: () => void };
 
 const MODEL = process.env.HF_MODEL || "meta-llama/Llama-3.2-3B-Instruct";
 const TOKEN = process.env.HUGGINGFACE_API_KEY || process.env.HF_TOKEN || "";
@@ -43,6 +43,15 @@ const WEBSITE_GUIDANCE: Array<{ page: string; keywords: string[]; answer: string
 ];
 
 export default async function handler(req: HandlerRequest, res: HandlerResponse) {
+  const origin = (req as any).headers?.origin || "";
+  if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+    res.setHeader?.("Access-Control-Allow-Origin", origin);
+    res.setHeader?.("Vary", "Origin");
+    res.setHeader?.("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader?.("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") return res.status(204).json({});
+
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
   const query = typeof body.query === "string" ? body.query.trim().slice(0, 2000) : "";
