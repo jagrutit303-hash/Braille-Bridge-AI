@@ -88,8 +88,10 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
 
   useEffect(() => {
     return () => {
-      voiceSessionEnabledRef.current = false;
-      stopListening();
+      if (voiceSessionEnabledRef.current) {
+        voiceSessionEnabledRef.current = false;
+        stopListening();
+      }
     };
   }, []);
 
@@ -309,8 +311,10 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
       speakText(finalMsg, { lang: currentLang, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
       playEarcon("success");
     } catch (err: any) {
+      const message = err?.message || "Could not complete voice command.";
       setSignalState("error");
-      setSignalMessage(err?.message || "Could not complete voice command.");
+      setSignalMessage(message);
+      speakText(message, { lang: language, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
     }
   };
 
