@@ -88,6 +88,21 @@ Runs `tsc --noEmit` and the **102-test** automated verification suite covering B
 
 ---
 
+## Browser Extension (early MVP)
+
+A lightweight Manifest V3 popup extension is available in `browser-extension/`. It runs locally in the browser and provides basic **English UEB Grade 1** text-to-Braille and Unicode Braille-to-text conversion. It does not request website access or other browser permissions.
+
+### Install in Chrome or Edge (developer mode)
+
+1. Download or clone this repository and open the `browser-extension` folder.
+2. Visit `chrome://extensions` (Chrome) or `edge://extensions`.
+3. Enable **Developer mode**.
+4. Select **Load unpacked** and choose the `browser-extension` folder.
+5. Pin **BrailleBridge AI – Quick Braille** from the extensions menu for easy access.
+
+The popup is keyboard-operable and includes labels, live status announcements, copy, and conversion-direction switching. This is an intentionally small starter: it currently supports English UEB Grade 1 basic letters, digits, and common punctuation. It does not yet include Grade 2 contractions, Hindi/Kannada/Tamil/Bengali tables, image recognition, or a screen-reader-tested release. Review converted output before relying on it.
+
+
 ## License
 
 MIT License.
