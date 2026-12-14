@@ -1258,7 +1258,19 @@ const WEBSITE_KNOWLEDGE_BASE = [
   },
 ];
 
-app.post("/api/agent/answer", async (req, res) => {
+const allowBrailleBridgeExtension = (req: any, res: any, next: any) => {
+  const origin = req.headers.origin || "";
+  if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") return res.status(204).end();
+  next();
+};
+app.options("/api/agent/answer", allowBrailleBridgeExtension);
+app.post("/api/agent/answer", allowBrailleBridgeExtension, async (req, res) => {
   try {
     const { query, currentPage, activeDocument, activeNotice, language } = req.body;
     if (!query || typeof query !== "string") {
