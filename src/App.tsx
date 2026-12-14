@@ -41,7 +41,8 @@ const CVD_LABELS: Record<ColorVisionMode, string> = {
 };
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<NavPage>("home");
+  // Voice is the primary entry point; users can still navigate to every other workspace.
+  const [currentPage, setCurrentPage] = useState<NavPage>("voice");
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("login");
