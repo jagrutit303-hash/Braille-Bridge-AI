@@ -56,8 +56,6 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   const pendingStepRef = useRef<AgentStep | null>(null);
   const voiceSessionEnabledRef = useRef<boolean>(false);
   const receivedVoiceResultRef = useRef<boolean>(false);
-  continuousModeRef.current = continuousMode;
-  pendingStepRef.current = pendingStep;
   const [transcript, setTranscript] = useState<string>("");
   const [interimText, setInterimText] = useState<string>("");
   const [signalState, setSignalState] = useState<SignalState>("idle");
@@ -66,6 +64,8 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   );
   const [activePlan, setActivePlan] = useState<AgentPlan | null>(null);
   const [pendingStep, setPendingStep] = useState<AgentStep | null>(null);
+  continuousModeRef.current = continuousMode;
+  pendingStepRef.current = pendingStep;
   const [braillePreview, setBraillePreview] = useState<string>("");
   const [agentReply, setAgentReply] = useState<{
     text: string;
@@ -180,7 +180,6 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     }
 
     voiceSessionEnabledRef.current = true;
-    voiceSessionEnabledRef.current = true;
     stopSpeaking();
     setInterimText("");
     const started = startListening(
@@ -200,7 +199,12 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
           setIsRecording(false);
           executeVoiceCommand(finalText);
         },
-        onEnd: () => setIsRecording(false),
+        onEnd: () => {
+          setIsRecording(false);
+          if (!receivedVoiceResultRef.current && voiceSessionEnabledRef.current && continuousModeRef.current) {
+            window.setTimeout(() => restartContinuousListening(), 650);
+          }
+        },
         onError: (err) => {
           setIsRecording(false);
           setSignalState("error");
