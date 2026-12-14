@@ -45,7 +45,12 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
   if (!prompt) return res.status(400).json({ error: "Missing prompt" });
   if (!TOKEN) return res.status(200).json({ plan: null, provider: "local-deterministic" });
 
-  const language = typeof req.body?.language === "string" ? req.body.language.slice(0, 12) : "en";
+  const language = req.body?.language === undefined || req.body?.language === null || req.body?.language === ""
+    ? "en"
+    : typeof req.body.language === "string" ? req.body.language.slice(0, 12) : "";
+  if (!["en", "en-US", "hi", "hi-IN", "kn", "kn-IN", "ta", "ta-IN", "bn", "bn-IN"].includes(language)) {
+    return res.status(400).json({ error: "Unsupported planner language. Choose English, Hindi, Kannada, Tamil, or Bengali." });
+  }
   const currentPage = typeof req.body?.currentPage === "string" && ALLOWED_PAGES.has(req.body.currentPage)
     ? req.body.currentPage
     : "voice";
