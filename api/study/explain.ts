@@ -35,7 +35,7 @@ function makeLocalizedFallback(concept: string, filename: string, passages: Arra
 
 async function translateQueryForSearch(query: string, language: string): Promise<string> {
   const lang = language.split("-")[0];
-  if (lang === "en" || !TOKEN || /^[\\x00-\\x7F]*$/.test(query)) return query;
+  if (lang === "en" || !TOKEN || /^[\x00-\x7F]*$/.test(query)) return query;
   try {
     const response = await fetch("https://router.huggingface.co/hf-inference/v1/chat/completions", {
       method: "POST",
