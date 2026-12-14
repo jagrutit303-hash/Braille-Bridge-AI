@@ -70,6 +70,20 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
     ? { filename: typeof body.activeNotice.filename === "string" ? body.activeNotice.filename.slice(0, 160) : "your notice", summary: body.activeNotice.summary.slice(0, 6000) }
     : null;
 
+  const extensionAction = body.extensionAction;
+  if ((extensionAction === "simplify" || extensionAction === "summarize") && activeDocument?.text) {
+    const instruction = extensionAction === "simplify"
+      ? "Rewrite the supplied webpage text in clear, plain language. Preserve important facts, names, numbers, caveats, and meaning. Do not add facts."
+      : "Summarize the supplied webpage text in concise bullet points. Preserve main ideas, names, dates, and caveats. Do not add facts.";
+    const extensionAnswer = await askFreeModel(instruction, language, activeDocument.text);
+    if (extensionAnswer) return res.status(200).json({ answer: extensionAnswer, grounded: true, sourceType: "webpage", mode: extensionAction });
+    if (extensionAction === "summarize") {
+      const excerpts = activeDocument.text.split(/(?<=[.!?।])\\s+|\\n+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 4);
+      return res.status(200).json({ answer: excerpts.join(" "), grounded: true, sourceType: "webpage", mode: "extractive-summary", notice: "AI provider unavailable; this is an extractive preview, not an AI summary." });
+    }
+    return res.status(503).json({ error: "AI simplification is unavailable because no working AI provider is configured." });
+  }
+
   const generated = await askFreeModel(query, language, activeDocument?.text || "");
   if (generated) return res.status(200).json({ answer: generated, grounded: !!activeDocument, sourceType: activeDocument ? "document" : "general" });
 
