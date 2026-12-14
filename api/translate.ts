@@ -17,18 +17,27 @@ export default async function handler(req: any, res: any) {
       return res.json({ translatedText: text, targetLang });
     }
 
-    const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
-      sourceShort
-    )}&tl=${encodeURIComponent(targetShort)}&dt=t&q=${encodeURIComponent(text.trim())}`;
+    if (!["en", "hi", "kn", "ta", "bn"].includes(targetShort) || !["en", "hi", "kn", "ta", "bn"].includes(sourceShort)) {
+      return res.status(400).json({ error: "Unsupported language" });
+    }
 
-    const r = await fetch(gtxUrl);
-    if (!r.ok) throw new Error(`GTX HTTP ${r.status}`);
-    const json: any = await r.json();
-    const translatedText = Array.isArray(json?.[0])
-      ? json[0].map((item: any) => (Array.isArray(item) ? item[0] : "")).join("")
-      : text;
+    // Split long responses so the public free endpoint does not silently truncate them.
+    const chunks: string[] = [];
+    for (let i = 0; i < text.trim().length; i += 350) chunks.push(text.trim().slice(i, i + 350));
+    const translatedChunks: string[] = [];
+    for (const chunk of chunks) {
+      const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceShort)}&tl=${encodeURIComponent(targetShort)}&dt=t&q=${encodeURIComponent(chunk)}`;
+      const response = await fetch(gtxUrl);
+      if (!response.ok) throw new Error(`Free translation endpoint HTTP ${response.status}`);
+      const json: any = await response.json();
+      const translatedPart = Array.isArray(json?.[0])
+        ? json[0].map((item: any) => (Array.isArray(item) ? item[0] : "")).join("")
+        : "";
+      if (!translatedPart) throw new Error("Translation returned no text");
+      translatedChunks.push(translatedPart);
+    }
 
-    return res.json({ translatedText: (translatedText || text).trim(), targetLang });
+    return res.json({ translatedText: translatedChunks.join(""), translated: true, targetLang });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Translation failed" });
   }
