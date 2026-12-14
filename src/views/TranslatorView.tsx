@@ -14,6 +14,7 @@ import { PerkinsKeyboard } from "../components/PerkinsKeyboard";
 import { VoiceDictationButton } from "../components/VoiceDictationButton";
 import { ScriptVaultPanel } from "../components/ScriptVaultPanel";
 import { consumePendingTranslatorLoad } from "../services/appContextService";
+import { recognizeBrailleImage, BrailleImageResult } from "../services/brailleImageService";
 
 function tableIdToVaultScript(tableId: string): ScriptVaultKey {
   if (tableId.startsWith("hi-")) return "hi-in";
@@ -27,6 +28,10 @@ export const TranslatorView: React.FC = () => {
   const [selectedTable, setSelectedTable] = useState<string>("en-ueb-g1");
   const [inputText, setInputText] = useState<string>("");
   const [brailleInput, setBrailleInput] = useState<string>("");
+  const [brailleImageFile, setBrailleImageFile] = useState<File | null>(null);
+  const [brailleImageResult, setBrailleImageResult] = useState<BrailleImageResult | null>(null);
+  const [brailleImageError, setBrailleImageError] = useState<string>("");
+  const [isRecognizingBrailleImage, setIsRecognizingBrailleImage] = useState<boolean>(false);
   const [decodedText, setDecodedText] = useState<string>("");
   const [decodeWarning, setDecodeWarning] = useState<string>("");
   const [result, setResult] = useState<TranslationResult | null>(null);
@@ -63,6 +68,33 @@ export const TranslatorView: React.FC = () => {
     window.addEventListener("braillebridge-translator-load", onLoadEvent);
     return () => window.removeEventListener("braillebridge-translator-load", onLoadEvent);
   }, []);
+
+  const handleRecognizeBrailleImage = async () => {
+    if (!brailleImageFile) {
+      setBrailleImageError("Choose a Braille page image first.");
+      return;
+    }
+    setIsRecognizingBrailleImage(true);
+    setBrailleImageError("");
+    setBrailleImageResult(null);
+    try {
+      const recognized = await recognizeBrailleImage(brailleImageFile);
+      setBrailleImageResult(recognized);
+      setBrailleInput(recognized.brailleText);
+      const decoded = decodeBraille(recognized.brailleText, selectedTable);
+      setDecodedText(decoded.text);
+      setDecodeWarning([decoded.warning, ...recognized.warnings].filter(Boolean).join(" "));
+      setSignalState("success");
+      setSignalMessage(`Detected ${recognized.dotCount} dot-like marks in ${recognized.cellCount} candidate cells. Review the result before using it.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Braille image recognition failed.";
+      setBrailleImageError(message);
+      setSignalState("error");
+      setSignalMessage(message);
+    } finally {
+      setIsRecognizingBrailleImage(false);
+    }
+  };
 
   const handleTranslate = () => {
     if (!inputText.trim()) {
@@ -197,6 +229,25 @@ export const TranslatorView: React.FC = () => {
         <textarea id="braille-decoded-output" readOnly value={decodedText} rows={4} className="w-full p-3 border rounded" aria-live="polite" />
         {decodedText && <div className="flex gap-2 flex-wrap"><button type="button" onClick={() => navigator.clipboard.writeText(decodedText)} className="px-3 py-2 border rounded">Copy decoded text</button><button type="button" onClick={() => speakText(decodedText, { lang: currentTableInfo.languageCode })} className="px-3 py-2 border rounded">Read decoded text aloud</button></div>}
         {decodeWarning && <p className="text-sm text-[#62430b] bg-[#fff7e6] border p-3 rounded">{decodeWarning}</p>}
+      </section>
+
+      <section className="mb-8 p-4 bg-[#fffefa] border border-[#a6aaa2] rounded-md space-y-3" aria-labelledby="braille-photo-heading">
+        <h2 id="braille-photo-heading" className="text-xl font-bold">Read Braille from a photo or scan</h2>
+        <p className="text-sm">Select a clear image of a physical Braille page. Processing runs locally in this browser; no image is uploaded to a server. This experimental detector looks for dot-like marks and estimates a six-dot cell grid.</p>
+        <label htmlFor="braille-photo-input" className="block text-sm font-semibold">Braille page image (PNG, JPEG, WebP; up to 12 MB)</label>
+        <input id="braille-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/*" onChange={(e) => { setBrailleImageFile(e.target.files?.[0] || null); setBrailleImageResult(null); setBrailleImageError(""); }} className="block w-full text-sm" />
+        <button type="button" onClick={handleRecognizeBrailleImage} disabled={!brailleImageFile || isRecognizingBrailleImage} className="px-4 py-2 bg-[#3155E7] text-white rounded font-bold disabled:opacity-50">
+          {isRecognizingBrailleImage ? "Detecting Braille dots…" : "Recognize Braille image"}
+        </button>
+        {brailleImageError && <p role="alert" className="text-sm text-red-800">{brailleImageError}</p>}
+        {brailleImageResult && <>
+          <img src={brailleImageResult.previewUrl} alt="Resized image used for local Braille dot recognition" className="max-h-64 max-w-full border rounded" />
+          <p role="status" aria-live="polite" className="text-sm">Detected {brailleImageResult.dotCount} dot-like marks and {brailleImageResult.cellCount} candidate cells. Recognition confidence: {brailleImageResult.confidence}. This is not a validated accuracy score.</p>
+          <label htmlFor="braille-image-unicode" className="block text-sm font-semibold">Detected Unicode Braille (editable for correction)</label>
+          <textarea id="braille-image-unicode" value={brailleInput} onChange={(e) => { setBrailleInput(e.target.value); const decoded = decodeBraille(e.target.value, selectedTable); setDecodedText(decoded.text); setDecodeWarning([decoded.warning, ...brailleImageResult.warnings].filter(Boolean).join(" ")); }} rows={4} className="w-full p-3 border rounded text-2xl font-mono" />
+          <ul className="list-disc pl-5 text-sm">{brailleImageResult.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        </>}
+        <p className="text-xs text-[#62430b] bg-[#fff7e6] border p-3 rounded">Important: this is a prototype, not dependable Braille OCR. Shadows, page curvature, perspective, paper texture, spacing, and non-Braille marks can cause missed or invented dots. Always compare the detected cells with the physical page. It supports the same selected decoder table (English UEB G1/G2, Hindi, Kannada, Tamil, Bengali), but image recognition itself does not identify the language or interpret contractions.</p>
       </section>
 
       {/* Language / Standard Selector */}
