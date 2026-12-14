@@ -55,6 +55,11 @@ import {
   getAgentAuditLog,
   clearAgentAuditLog,
 } from "../src/services/agentService";
+import {
+  isVoiceDeclaredForLanguage,
+  findBestVoiceForLanguage,
+  normalizeTextForSpeechLang,
+} from "../src/services/speechService";
 
 let passedCount = 0;
 let failedCount = 0;
@@ -72,6 +77,37 @@ function assert(condition: boolean, message: string) {
 console.log("=================================================");
 console.log("BrailleBridge AI — Comprehensive Automated Tests");
 console.log("=================================================\n");
+
+// ---------------------------------------------------------------------------
+// 0. Native-language speech selection safety
+// ---------------------------------------------------------------------------
+console.log("0. Native-language Speech Voice Matching");
+
+const englishVoice = { lang: "en-US", name: "English Voice", default: true } as SpeechSynthesisVoice;
+const kannadaVoice = { lang: "kn-IN", name: "Kannada Voice", default: false } as SpeechSynthesisVoice;
+const hindiVoice = { lang: "hi-IN", name: "Hindi Voice", default: false } as SpeechSynthesisVoice;
+assert(
+  isVoiceDeclaredForLanguage(kannadaVoice, "kn-IN") &&
+    !isVoiceDeclaredForLanguage(englishVoice, "kn-IN"),
+  "A declared English voice is never accepted as a Kannada voice"
+);
+assert(
+  findBestVoiceForLanguage("kn-IN", [englishVoice, kannadaVoice]) === kannadaVoice,
+  "Kannada selection chooses a genuinely Kannada-declared voice"
+);
+assert(
+  findBestVoiceForLanguage("kn-IN", [englishVoice]) === null,
+  "Missing Kannada voice returns unavailable rather than silently falling back to English"
+);
+assert(
+  findBestVoiceForLanguage("hi-IN", [englishVoice, hindiVoice]) === hindiVoice,
+  "Hindi selection chooses a genuinely Hindi-declared voice"
+);
+assert(
+  normalizeTextForSpeechLang("BrailleBridge AI", "kn").includes("ಬ್ರೈಲ್"),
+  "Kannada speech normalization renders the product name in Kannada script"
+);
+
 
 // ---------------------------------------------------------------------------
 // 1. Braille Translation & Multi-Language Table Sanity Suite
