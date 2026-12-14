@@ -1255,57 +1255,40 @@ export function speakText(text: string, options: TTSOptions = {}): void {
     const processedText = normalizeTextForSpeechLang(rawOrFormatted, primaryLang);
     const segments = splitSpeechSegmentsWithPauses(processedText, 200);
 
-    // VOICE SELECTION & STRICT DECLARATION CHECK
+    // Use only a browser-installed voice whose declared language matches the
+    // requested language. Never label an unofficial remote endpoint as neural TTS.
     const nativeVoice = isTTSSupported() ? findBestVoiceForLanguage(langToUse) : null;
     const isNativeBrowserAvailable =
-      Boolean(nativeVoice && isVoiceDeclaredForLanguage(nativeVoice, langToUse)) ||
-      (primaryLang === "en" && isTTSSupported());
+      Boolean(nativeVoice && isVoiceDeclaredForLanguage(nativeVoice, langToUse));
 
-    if (isNativeBrowserAvailable && nativeVoice) {
-      // 1. Browser Native Playback using verified native voice
+    if (!isNativeBrowserAvailable || !nativeVoice) {
+      const message = `A ${getLanguageDisplayName(langToUse)} voice is not installed or available in this browser. No English voice was substituted. Install a matching system voice or choose a language voice available on this device.`;
       recordVoiceDiagnostic({
         requestedLang: langToUse,
         detectedScriptLang: detectedLang,
         effectiveLang: langToUse,
-        provider: "browser-native",
-        voiceName: nativeVoice.name,
-        declaredVoiceLang: nativeVoice.lang,
-        isNativeVoiceMatched: true,
+        provider: "unavailable",
+        voiceName: "None",
+        declaredVoiceLang: "None",
+        isNativeVoiceMatched: false,
         fallbackOccurred: false,
-        fallbackReason: null,
+        fallbackReason: "No matching browser-native voice is installed; remote TTS is not used in the free offline-first mode",
       });
-
-      const session: ActiveSpeechSession = {
-        id: currentSessionId,
-        cleanText: processedText,
-        langToUse,
-        options,
-        provider: "browser-native",
-        segments,
-        currentIndex: 0,
-        state: "speaking",
-        activeUtterance: null,
-        activeAudio: null,
-        pauseTimer: null,
-        pauseTimerStartedAt: 0,
-        pauseTimeRemainingMs: 0,
-      };
-      activeSession = session;
-      playBrowserSessionSegment(session, 0);
+      options.onError?.(message);
+      window.dispatchEvent(new CustomEvent("braillebridge-speech-unavailable", { detail: { lang: langToUse, message } }));
       return;
     }
 
-    // 2. Remote Verified Indic TTS Playback (Strict: never fall back to English voice!)
     recordVoiceDiagnostic({
       requestedLang: langToUse,
       detectedScriptLang: detectedLang,
       effectiveLang: langToUse,
-      provider: "remote-tts",
-      voiceName: `Google Indic Neural TTS (${primaryLang})`,
-      declaredVoiceLang: langToUse,
+      provider: "browser-native",
+      voiceName: nativeVoice.name,
+      declaredVoiceLang: nativeVoice.lang,
       isNativeVoiceMatched: true,
-      fallbackOccurred: true,
-      fallbackReason: `No declared native voice for ${langToUse} installed in browser; using verified remote Indic TTS provider`,
+      fallbackOccurred: false,
+      fallbackReason: null,
     });
 
     const session: ActiveSpeechSession = {
@@ -1313,7 +1296,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
       cleanText: processedText,
       langToUse,
       options,
-      provider: "remote-tts",
+      provider: "browser-native",
       segments,
       currentIndex: 0,
       state: "speaking",
@@ -1324,7 +1307,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
       pauseTimeRemainingMs: 0,
     };
     activeSession = session;
-    playRemoteSessionSegment(session, 0);
+    playBrowserSessionSegment(session, 0);
   };
 
   // Auto-translate English UI terms to active Indic language if required
