@@ -205,7 +205,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
           },
         },
         language,
-        false
+        continuousMode
       );
 
       if (!started) {
