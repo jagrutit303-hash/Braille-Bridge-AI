@@ -149,7 +149,7 @@ export async function explainDifficultConcept(
       sourceSections: Array.isArray(data.sourceSections) ? data.sourceSections : [],
     };
   } catch {
-    return clientSideExplainConcept(concept, context, filename);
+    return clientSideExplainConcept(concept, context, filename, activeLang);
   }
 }
 
@@ -198,11 +198,11 @@ export function extractKeyTakeaways(context: string): string[] {
   return takeaways;
 }
 
-function clientSideExplainConcept(concept: string, context: string, filename: string): ExplainResult {
+function clientSideExplainConcept(concept: string, context: string, filename: string, language = getActiveLanguage()): ExplainResult {
   const label = concept.trim();
   if (!context || !context.trim()) {
     return {
-      explanation: `No study notes are currently uploaded. Please upload a PDF or text file first so I can explain "${label}" from your material.`,
+      explanation: formatRetrievedConceptFallback(label, filename, [], language),
       isAiGenerated: false,
       grounded: false,
     };
@@ -210,7 +210,7 @@ function clientSideExplainConcept(concept: string, context: string, filename: st
 
   const passages = retrieveStudyPassages(label, context, 4);
   return {
-    explanation: formatRetrievedConceptFallback(label, filename, passages),
+    explanation: formatRetrievedConceptFallback(label, filename, passages, language),
     isAiGenerated: false,
     grounded: passages.length > 0,
     sourceSections: passages.map((passage) => passage.section),
