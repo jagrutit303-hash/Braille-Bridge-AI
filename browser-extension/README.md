@@ -1,37 +1,42 @@
-# BrailleBridge AI – Browser Extension (MVP)
+# BrailleBridge AI – Universal Chrome Extension (early MVP)
 
-A small, local-only Chrome/Edge Manifest V3 popup for quick Braille conversion.
+## Install
+1. Download this repository branch and extract it.
+2. Open `chrome://extensions`.
+3. Enable **Developer mode**.
+4. Choose **Load unpacked** and select the `browser-extension` folder.
+5. Pin BrailleBridge AI from Chrome's Extensions menu.
 
-## Install locally
+## Features
+- On-demand page reading and selected-text reading using Chrome's Web Speech API.
+- Pause, resume, stop, and adjustable speech rate.
+- On-demand extraction of visible article/main text.
+- High contrast, reading mode, text spacing, and font scaling applied to the current tab.
+- Basic English UEB Grade 1 text/Unicode-Braille conversion.
+- Optional AI simplification of selected text and page summaries through the existing BrailleBridge `POST /api/agent/answer` endpoint.
+- Preferences saved in Chrome Sync storage.
+- No always-on host access, browsing-history access, or automatic page collection.
 
-1. Download or clone this repository.
-2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
-3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and select this `browser-extension` directory.
-5. Pin **BrailleBridge AI – Quick Braille** from the extensions menu.
+## Connect the existing app
+Open Extension Settings and enter the deployed BrailleBridge app's origin/base URL (for example `https://your-app.example`). Use **Allow connection to this app** to grant optional host access. The extension calls the repository's existing `/api/agent/answer` route. No API key is embedded in the extension. The backend may return deterministic fallbacks if its configured AI provider is unavailable.
 
-## Use
+## Limitations
+- The extension asks for page access only when the user invokes a feature, via `activeTab` and `scripting`. Chrome internal pages, the Chrome Web Store, and some protected pages cannot be injected.
+- Page text extraction is a best-effort visible-text reader; highly dynamic or unusual layouts may need manual selection.
+- AI requires a reachable deployment of this project. This repository's API route is verified; a live deployment URL and AI provider availability must be configured by the app owner.
+- Braille conversion is a limited basic English mapping, not full UEB Grade 2 or Indian-language translation.
+- Browser speech voices and languages depend on the operating system/browser.
+- No photo Braille recognition, account sync, or cross-tab page styling persistence in this MVP.
 
-- Choose **Text → Braille** to convert English text to Unicode Braille.
-- Choose **Braille → Text** to decode pasted Unicode Braille.
-- Use **Copy result** to copy the output.
-- Use **Use result as input** to switch direction and continue converting.
+## Privacy and permissions
+The extension uses `activeTab`, `scripting`, and `storage`. Optional HTTP(S) host permission is requested only when a user configures and authorizes an app origin. Webpage text is processed locally for speech and reading controls. It is sent to the configured BrailleBridge app only when the user explicitly selects Simplify or Summarize.
 
-The popup works locally. The manifest requests no host permissions, content-script access, or background service worker. It does not read webpage content or send input to a server.
-
-## Current scope and limitations
-
-- English UEB Grade 1 basic letters, digits, capitalization indicator, and a small punctuation set.
-- Not a certified UEB translator: Grade 2 contractions, full punctuation rules, formatting indicators, and context-sensitive number handling are not implemented.
-- Hindi, Kannada, Tamil, and Bengali tables are not yet included in this extension.
-- Photo/scanned Braille recognition is not included.
-- Unicode Braille output depends on the fonts available on the user's device.
-
-Review converted output before using it for learning or accessibility-critical tasks. This is an early MVP, not a validated assistive-technology release.
-
-## Files
-
-- `manifest.json` – Manifest V3 metadata and popup registration.
-- `popup.html` – Accessible popup controls.
-- `popup.css` – Popup layout and visible keyboard-focus styling.
-- `popup.js` – Local English UEB Grade 1 conversion logic.
+## Source layout
+- `manifest.json`: Manifest V3 permissions and popup registration.
+- `background.js`: service worker and default settings.
+- `content.js`: on-demand webpage text extraction, speech, and page styling.
+- `popup.*`: extension user interface and actions.
+- `options.*`: settings and optional backend connection.
+- `services/api.js`: verified existing app endpoint integration.
+- `services/braille.js`: local basic Braille conversion.
+- `services/speech.js`: Web Speech helper.
