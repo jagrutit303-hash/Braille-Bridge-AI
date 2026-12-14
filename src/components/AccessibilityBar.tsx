@@ -185,14 +185,22 @@ export const AccessibilityBar: React.FC<AccessibilityBarProps> = ({
             </label>
           )}
 
-          <label className="inline-flex items-center gap-2 rounded border border-[#a6aaa2] bg-[#fffefa] px-2 py-1 font-bold text-[#202522]">
-            <input
-              type="checkbox"
-              checked={screenReaderMode}
-              onChange={(e) => onScreenReaderModeChange(e.target.checked)}
-            />
-            Screen Reader Compatibility Mode
-          </label>
+          <div className="flex flex-col gap-1">
+            <label className="inline-flex items-center gap-2 rounded border border-[#a6aaa2] bg-[#fffefa] px-2 py-1 font-bold text-[#202522]">
+              <input
+                type="checkbox"
+                checked={screenReaderMode}
+                onChange={(e) => onScreenReaderModeChange(e.target.checked)}
+                aria-describedby="screen-reader-mode-help"
+              />
+              Screen Reader Compatibility Mode
+            </label>
+            <p id="screen-reader-mode-help" className="max-w-xs text-[10px] leading-snug text-[#4b5750]">
+              {screenReaderMode
+                ? "BrailleBridge speech and sound cues are muted. Screen-reader announcements and native controls remain available."
+                : "Turn on to mute optional spoken narration and sound cues when using a screen reader."}
+            </p>
+          </div>
 
           <span className="font-bold text-[#4b5750] hidden sm:inline">Atkinson Font:</span>
           <div className="inline-flex items-center border border-[#a6aaa2] rounded bg-[#fffefa] overflow-hidden">
