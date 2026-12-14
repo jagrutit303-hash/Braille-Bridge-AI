@@ -182,6 +182,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
             setInterimText(interim);
           },
           onResult: (finalText) => {
+            stopListening();
             setTranscript(finalText);
             setInterimText("");
             setSignalState("processing");
@@ -312,7 +313,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
   };
 
   const restartContinuousListening = () => {
-    if (!continuousModeRef.current || isExecutingRef.current || pendingPermissionStep || isSpeaking()) return;
+    if (!continuousModeRef.current || isExecutingRef.current || isSpeaking()) return;
     const started = startListening(
       {
         onStart: () => {
