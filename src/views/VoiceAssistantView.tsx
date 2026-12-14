@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { NavPage } from "../components/Header";
 import {
   isSpeechRecognitionSupported,
@@ -51,6 +51,9 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   const [language, setLanguage] = useState<string>(getActiveLanguage());
   const [localSpeed, setLocalSpeed] = useState<number>(propSpeechSpeed);
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [continuousMode, setContinuousMode] = useState<boolean>(true);
+  const continuousModeRef = useRef<boolean>(true);
+  continuousModeRef.current = continuousMode;
   const [transcript, setTranscript] = useState<string>("");
   const [interimText, setInterimText] = useState<string>("");
   const [signalState, setSignalState] = useState<SignalState>("idle");
@@ -142,6 +145,21 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     speakText(sample, { lang: langCode, rate: activeSpeed });
   };
 
+  const restartContinuousListening = () => {
+    if (!continuousModeRef.current || pendingStep || isRecording) return;
+    const started = startListening(
+      {
+        onStart: () => { setIsRecording(true); setSignalState("listening"); setSignalMessage(phrases.listeningPrompt); },
+        onInterim: setInterimText,
+        onResult: (finalText) => { stopListening(); setTranscript(finalText); setInterimText(""); setIsRecording(false); executeVoiceCommand(finalText); },
+        onEnd: () => setIsRecording(false),
+        onError: (err) => { setIsRecording(false); setSignalState("error"); setSignalMessage(phrases.speechError(err)); },
+      },
+      language,
+      true
+    );
+    if (!started) setIsRecording(false);
+  };
   const handleToggleRecord = () => {
     if (isRecording) {
       stopListening();
@@ -162,6 +180,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
         },
         onInterim: (interim) => setInterimText(interim),
         onResult: (finalText) => {
+          stopListening();
           setTranscript(finalText);
           setInterimText("");
           setIsRecording(false);
@@ -176,7 +195,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
         },
       },
       language,
-      false
+      continuousMode
     );
 
     if (!started) {
@@ -206,7 +225,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
       if (plan.steps.length === 0) {
         setSignalState("idle");
         setSignalMessage(plan.explanation);
-        speakText(plan.explanation, { lang: language, rate: activeSpeed });
+        speakText(plan.explanation, { lang: language, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
         return;
       }
 
@@ -221,7 +240,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
             step.permissionPrompt || phrases.permissionRequired(step.description);
           const msg = outputs.length > 0 ? `${outputs.join(" ")} ${prompt}` : prompt;
           setSignalMessage(msg);
-          speakText(msg, { lang: currentLang, rate: activeSpeed });
+          speakText(msg, { lang: currentLang, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
           return;
         }
 
@@ -247,7 +266,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
       const finalMsg = outputs.join(" ") || plan.explanation;
       setSignalState("success");
       setSignalMessage(finalMsg);
-      speakText(finalMsg, { lang: currentLang, rate: activeSpeed });
+      speakText(finalMsg, { lang: currentLang, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
       playEarcon("success");
     } catch (err: any) {
       setSignalState("error");
@@ -266,7 +285,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     step.status = res.success ? "completed" : "failed";
     setSignalState(res.success ? "success" : "error");
     setSignalMessage(res.message);
-    speakText(res.message, { lang: language, rate: activeSpeed });
+    speakText(res.message, { lang: language, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
   };
 
   const handleCancelPending = () => {
@@ -399,6 +418,10 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
             </p>
           </div>
 
+          <label className="flex items-center gap-2 text-xs text-[#59685d]">
+            <input type="checkbox" checked={continuousMode} onChange={(e) => setContinuousMode(e.target.checked)} />
+            <span>Keep listening after replies</span>
+          </label>
           <button
             onClick={handleToggleRecord}
             disabled={!recognitionSupported}
