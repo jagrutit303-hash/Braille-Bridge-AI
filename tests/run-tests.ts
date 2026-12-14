@@ -31,6 +31,11 @@ import {
   scoreOcrCandidate,
 } from "../src/services/documentService";
 import {
+  splitStudyTextIntoChunks,
+  retrieveStudyPassages,
+  formatRetrievedConceptFallback,
+} from "../src/services/ragService";
+import {
   generateICalendarEvent,
   SAMPLE_NOTICES,
 } from "../src/services/noticeService";
@@ -1327,6 +1332,31 @@ try {
 } catch {
   console.log("  (Live server check skipped: server offline or outside sandbox boundary)");
 }
+
+// ---------------------------------------------------------------------------
+// 9. Retrieval-Augmented Difficult Concept Explanation
+// ---------------------------------------------------------------------------
+console.log("\n9. Retrieval-Augmented Study Explanation");
+
+const ragPhotosynthesis = "Photosynthesis is the process by which green plants convert light energy into chemical energy. Chlorophyll absorbs light in the leaves. ".repeat(12);
+const ragQuantum = "Quantum computing uses quantum bits called qubits. Qubits can represent combinations of states and are used in quantum algorithms. ".repeat(12);
+const ragDocument = ragPhotosynthesis + "\n\n" + ragQuantum;
+const ragChunks = splitStudyTextIntoChunks(ragDocument);
+const ragMatches = retrieveStudyPassages("Explain photosynthesis and chlorophyll", ragDocument, 4);
+assert(ragChunks.length > 1, "RAG chunking divides long extracted study text into passages");
+assert(
+  ragMatches.length > 0 && ragMatches[0].text.toLowerCase().includes("photosynthesis"),
+  "RAG retrieval ranks passages relevant to the requested concept"
+);
+assert(
+  retrieveStudyPassages("tectonic plate movement", ragDocument).length === 0,
+  "RAG retrieval returns no passage when the concept is absent from the uploaded notes"
+);
+const ragFallback = formatRetrievedConceptFallback("photosynthesis", "biology.pdf", ragMatches);
+assert(
+  ragFallback.includes("Key idea from your PDF") && ragFallback.includes("What the document says"),
+  "Offline explanation fallback presents retrieved PDF evidence in a structured, screen-reader-friendly format"
+);
 
 // ---------------------------------------------------------------------------
 // Final Summary
