@@ -1275,6 +1275,18 @@ export function speakText(text: string, options: TTSOptions = {}): void {
     // Use only a browser-installed voice whose declared language matches the
     // requested language. Never label an unofficial remote endpoint as neural TTS.
     const nativeVoice = isTTSSupported() ? findBestVoiceForLanguage(langToUse) : null;
+    if (allowVoiceWait && isTTSSupported() && !nativeVoice) {
+      let settled = false;
+      const retry = () => {
+        if (settled) return;
+        settled = true;
+        window.speechSynthesis.removeEventListener("voiceschanged", retry);
+        if (currentSessionId === ttsSessionId) startPlaybackSession(finalText, false);
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", retry);
+      window.setTimeout(retry, 1200);
+      return;
+    }
     const isNativeBrowserAvailable =
       Boolean(nativeVoice && isVoiceDeclaredForLanguage(nativeVoice, langToUse));
 
@@ -1292,7 +1304,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
         fallbackReason: "No matching browser-native voice is installed; remote TTS is not used in the free offline-first mode",
       });
       options.onError?.(message);
-      window.dispatchEvent(new CustomEvent("braillebridge-speech-unavailable", { detail: { lang: langToUse, message } }));
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("braillebridge-speech-unavailable", { detail: { lang: langToUse, message } }));
       return;
     }
 
