@@ -578,8 +578,12 @@ app.post("/api/study/explain", async (req, res) => {
       });
     }
 
-    // Retrieve only the most relevant passages instead of truncating the document's first 6,000 characters.
-    const passages = retrieveStudyPassages(searchableConcept, documentText, 4);
+    // Prefer the student's original language so native-language PDFs match directly.
+    // If that does not find evidence, retry with the English translation for English-language PDFs.
+    let passages = retrieveStudyPassages(concept.trim(), documentText, 4);
+    if (!passages.length && searchableConcept !== concept.trim()) {
+      passages = retrieveStudyPassages(searchableConcept, documentText, 4);
+    }
     if (!passages.length) {
       return res.json({
         explanation: 'I could not find "' + searchableConcept + '" in the extracted text from ' + documentName + '. Try the spelling used in the PDF or a term from one of its headings.',
