@@ -141,51 +141,170 @@ function getOcrLanguagePack(): string {
 }
 
 /**
+ * Read text-bearing entries from common Open XML / OpenDocument ZIP containers.
+ * Uses browser DecompressionStream, so no paid service or server upload is needed.
+ */
+async function readZipTextEntries(file: File, acceptEntry: (name: string) => boolean): Promise<Array<{ name: string; text: string }>> {
+  const buffer = await file.arrayBuffer();
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  const minEocd = Math.max(0, bytes.length - 22 - 0xffff);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= minEocd; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("This document is not a valid ZIP-based office file.");
+  const entryCount = view.getUint16(eocd + 10, true);
+  let cursor = view.getUint32(eocd + 16, true);
+  const decoder = new TextDecoder("utf-8");
+  const output: Array<{ name: string; text: string }> = [];
+
+  for (let i = 0; i < entryCount && cursor + 46 <= bytes.length; i++) {
+    if (view.getUint32(cursor, true) !== 0x02014b50) break;
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (!acceptEntry(name) || localOffset + 30 > bytes.length) continue;
+    if (view.getUint32(localOffset, true) !== 0x04034b50) continue;
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = buffer.slice(dataStart, dataStart + compressedSize);
+    let plain: ArrayBuffer;
+    if (method === 0) {
+      plain = compressed;
+    } else if (method === 8) {
+      const Decompressor = (globalThis as any).DecompressionStream;
+      if (!Decompressor) throw new Error("This browser cannot unpack office documents. Try exporting the file as PDF.");
+      const stream = new Blob([compressed]).stream().pipeThrough(new Decompressor("deflate-raw"));
+      plain = await new Response(stream).arrayBuffer();
+    } else {
+      continue;
+    }
+    output.push({ name, text: decoder.decode(plain) });
+  }
+  return output;
+}
+
+function extractXmlReadableText(xml: string): string {
+  if (typeof DOMParser === "undefined") return "";
+  const parsed = new DOMParser().parseFromString(xml, "application/xml");
+  if (parsed.getElementsByTagName("parsererror").length) return "";
+  const elements = Array.from(parsed.getElementsByTagName("*"));
+  const paragraphs = elements.filter((el) => ["p", "P"].includes(el.localName));
+  const chunks = paragraphs.map((paragraph) =>
+    Array.from(paragraph.getElementsByTagName("*"))
+      .filter((el) => ["t", "span", "s"].includes(el.localName))
+      .map((el) => el.textContent || "")
+      .join("")
+      .trim()
+  ).filter(Boolean);
+  if (chunks.length) return chunks.join("\n");
+  return elements
+    .filter((el) => ["t", "title", "h1", "h2", "h3"].includes(el.localName))
+    .map((el) => (el.textContent || "").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function extractOfficeDocument(file: File, ext: string): Promise<string> {
+  const entries = await readZipTextEntries(file, (name) => {
+    if (ext === "docx") return name === "word/document.xml";
+    if (ext === "pptx") return /^ppt\/slides\/slide\d+\.xml$/i.test(name);
+    if (ext === "odt") return name === "content.xml";
+    if (ext === "epub") return /\.(xhtml|html)$/i.test(name) && !/nav\.xhtml$/i.test(name);
+    return false;
+  });
+  entries.sort((a, b) => {
+    const slideA = Number(a.name.match(/slide(\d+)/i)?.[1] || 0);
+    const slideB = Number(b.name.match(/slide(\d+)/i)?.[1] || 0);
+    return slideA - slideB || a.name.localeCompare(b.name);
+  });
+  const chunks = entries.map(({ name, text }) => {
+    if (ext === "epub") {
+      if (typeof DOMParser === "undefined") return "";
+      const parsed = new DOMParser().parseFromString(text, "text/html");
+      parsed.querySelectorAll("script,style,nav").forEach((node) => node.remove());
+      return (parsed.body?.textContent || "").replace(/\s+/g, " ").trim();
+    }
+    return extractXmlReadableText(text);
+  }).filter(Boolean);
+  return chunks.join("\n\n").trim();
+}
+
+function makeExtractionResult(file: File, text: string, method: string): ExtractionResult {
+  const clean = text.trim();
+  const words = clean ? clean.split(/\s+/).length : 0;
+  return {
+    success: words > 0,
+    text: clean,
+    pageCount: 1,
+    wordCount: words,
+    charCount: clean.length,
+    method,
+    filename: file.name,
+    error: words ? undefined : "The file opened, but no readable text was found.",
+  };
+}
+
+/**
  * Extract text from a local File (text, markdown, csv, image, or PDF)
  */
 export async function extractDocumentFile(
   file: File,
   onProgress?: (statusMsg: string) => void
 ): Promise<ExtractionResult> {
-  const filename = file.name;
+  const filename = file?.name || "uploaded-file";
   const ext = filename.split(".").pop()?.toLowerCase() || "";
-
-  if (ext === "pdf") {
-    return extractPdfFile(file, onProgress);
+  if (!file || file.size === 0) {
+    return { success: false, text: "", pageCount: 0, wordCount: 0, charCount: 0, method: "validation", filename, error: "The selected file is empty." };
+  }
+  if (file.size > 80 * 1024 * 1024) {
+    return { success: false, text: "", pageCount: 0, wordCount: 0, charCount: 0, method: "validation", filename, error: "This file is larger than the 80 MB prototype limit. Please split it into smaller files." };
   }
 
-  if (["png", "jpg", "jpeg", "webp", "bmp"].includes(ext)) {
+  if (ext === "pdf" || file.type === "application/pdf") return extractPdfFile(file, onProgress);
+  if (file.type.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "bmp", "gif"].includes(ext)) {
     return extractImageViaOcr(file, onProgress);
   }
 
-  if (["txt", "md", "csv", "json", "log", "rst"].includes(ext) || ext === "") {
+  if (["docx", "pptx", "odt", "epub"].includes(ext)) {
     try {
-      const text = await file.text();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      return {
-        success: words > 0,
-        text,
-        pageCount: 1,
-        wordCount: words,
-        charCount: text.length,
-        method: "Plain text decoder",
-        filename,
-        error: words === 0 ? "The uploaded file appears to be empty." : undefined,
-      };
+      onProgress?.("Opening " + ext.toUpperCase() + " document locally…");
+      const extracted = await extractOfficeDocument(file, ext);
+      return makeExtractionResult(file, extracted, "Local " + ext.toUpperCase() + " text extraction");
     } catch (err: any) {
-      return {
-        success: false,
-        text: "",
-        pageCount: 0,
-        wordCount: 0,
-        charCount: 0,
-        method: "text",
-        filename,
-        error: `Could not read text file: ${err?.message || "Unknown error"}`,
-      };
+      return { success: false, text: "", pageCount: 0, wordCount: 0, charCount: 0, method: ext + " parser", filename, error: "Could not read this " + ext.toUpperCase() + " file: " + (err?.message || "Unsupported compression or damaged file") + ". Try exporting it as PDF." };
     }
   }
 
+  if (["txt", "md", "csv", "json", "log", "rst", "xml", "html", "htm", "vtt", "srt"].includes(ext) || ext === "") {
+    try {
+      let text = await file.text();
+      if (["html", "htm", "xml"].includes(ext) && typeof DOMParser !== "undefined") {
+        const parsed = new DOMParser().parseFromString(text, ext === "xml" ? "application/xml" : "text/html");
+        parsed.querySelectorAll("script,style,noscript").forEach((node) => node.remove());
+        text = parsed.body?.textContent || parsed.documentElement?.textContent || "";
+      } else if (ext === "vtt" || ext === "srt") {
+        text = text
+          .replace(/^WEBVTT[^\n]*\n/gm, "")
+          .replace(/^\s*\d+\s*$/gm, "")
+          .replace(/^\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+.*$/gm, "")
+          .replace(/^\s*$/gm, "\n")
+          .trim();
+      }
+      return makeExtractionResult(file, text, "Local text / subtitle extraction");
+    } catch (err: any) {
+      return { success: false, text: "", pageCount: 0, wordCount: 0, charCount: 0, method: "text", filename, error: "Could not read this file: " + (err?.message || "Unknown error") };
+    }
+  }
+
+  const supported = "PDF, DOCX, PPTX, ODT, EPUB, TXT, Markdown, CSV, JSON, HTML, XML, SRT/VTT subtitles, and common images";
   return {
     success: false,
     text: "",
@@ -194,7 +313,7 @@ export async function extractDocumentFile(
     charCount: 0,
     method: "none",
     filename,
-    error: `Unsupported file format '.${ext}'. Supported formats: .pdf, .txt, .md, .csv, .png, .jpg`,
+    error: "This prototype cannot extract '" + (ext || file.type || "unknown") + "' files yet. Supported formats: " + supported + ". Audio/video files need a separate speech-transcription workflow; they are not silently treated as text.",
   };
 }
 
