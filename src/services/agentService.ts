@@ -606,6 +606,43 @@ export function localRuleBasedPlanner(
     };
   }
 
+  // Read or summarize the currently uploaded document without requiring the user
+  // to navigate away from the voice workspace.
+  if (
+    lower.includes("read my document") || lower.includes("read the document") ||
+    lower.includes("read my notes") || lower.includes("read the notes") ||
+    lower.includes("read uploaded document") || lower.includes("read this document") ||
+    lower.includes("read it aloud") || lower.includes("ನನ್ನ ದಾಖಲೆ ಓದು") ||
+    lower.includes("मेरे दस्तावेज़ पढ़ो") || lower.includes("என் ஆவணத்தைப் படி") ||
+    lower.includes("আমার নথি পড়ুন")
+  ) {
+    steps.push({
+      id: "step-read-document",
+      toolName: "read_active_document",
+      description: "Read the currently uploaded document aloud",
+      parameters: {},
+      status: "pending",
+    });
+    return { userIntent: "Read uploaded document", explanation: "I will read the uploaded document aloud.", steps, currentStepIndex: 0, completed: false };
+  }
+
+  if (
+    lower.includes("summarize my document") || lower.includes("summarize the document") ||
+    lower.includes("summarise my document") || lower.includes("summarize my notes") ||
+    lower.includes("summarise my notes") || lower.includes("give me a summary of this document") ||
+    lower.includes("ಸಾರಾಂಶ") || lower.includes("सारांश") ||
+    lower.includes("சுருக்கம்") || lower.includes("সারাংশ")
+  ) {
+    steps.push({
+      id: "step-summarize-document",
+      toolName: "summarize_active_document",
+      description: "Summarize the currently uploaded document",
+      parameters: {},
+      status: "pending",
+    });
+    return { userIntent: "Summarize uploaded document", explanation: "I will summarize the uploaded document.", steps, currentStepIndex: 0, completed: false };
+  }
+
   // 2. Read page or help intent
   if (
     lower.includes("read this page") ||
@@ -1084,6 +1121,37 @@ export async function executeAgentStep(
         message: await localizeReply(raw, activeLang),
         data: { accuracy, streak: game.streak, completed, pending, suggestedPage: "dashboard", suggestedPageLabel: "View Dashboard" },
       };
+    }
+
+    case "read_active_document": {
+      const activeDoc = getActiveDocumentContext();
+      if (!activeDoc?.text?.trim()) {
+        return {
+          success: false,
+          message: await localizeReply("No document is uploaded yet. Open Study Companion and upload a PDF, image, or supported document first.", activeLang),
+          data: { suggestedPage: "study", suggestedPageLabel: "Open Study Companion" },
+        };
+      }
+      const readableText = activeDoc.text.slice(0, 10000);
+      const suffix = activeDoc.text.length > 10000 ? " The document is long, so I read the first section. Ask me to continue for the next part." : "";
+      return {
+        success: true,
+        message: await localizeReply("Reading " + activeDoc.filename + ". " + readableText + suffix, activeLang),
+        data: { sourceType: "document", grounded: true, filename: activeDoc.filename },
+      };
+    }
+
+    case "summarize_active_document": {
+      const activeDoc = getActiveDocumentContext();
+      if (!activeDoc?.text?.trim()) {
+        return {
+          success: false,
+          message: await localizeReply("No document is uploaded yet. Open Study Companion and upload a document first.", activeLang),
+          data: { suggestedPage: "study", suggestedPageLabel: "Open Study Companion" },
+        };
+      }
+      const qa = await queryBackendAgentAnswer("Summarize the uploaded document. Give the main idea, key points, important terms, and any dates or action items.", context.currentPage, activeLang);
+      return { success: true, message: qa.message, data: { ...qa, sourceType: "document", filename: activeDoc.filename } };
     }
 
     case "read_page_content": {
