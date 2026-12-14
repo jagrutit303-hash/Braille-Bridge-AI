@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   translate,
+  decodeBraille,
   TranslationResult,
   BRAILLE_TABLES,
   describeBrailleDots,
@@ -25,6 +26,9 @@ function tableIdToVaultScript(tableId: string): ScriptVaultKey {
 export const TranslatorView: React.FC = () => {
   const [selectedTable, setSelectedTable] = useState<string>("en-ueb-g1");
   const [inputText, setInputText] = useState<string>("");
+  const [brailleInput, setBrailleInput] = useState<string>("");
+  const [decodedText, setDecodedText] = useState<string>("");
+  const [decodeWarning, setDecodeWarning] = useState<string>("");
   const [result, setResult] = useState<TranslationResult | null>(null);
   const [signalState, setSignalState] = useState<SignalState>("idle");
   const [signalMessage, setSignalMessage] = useState(
@@ -180,6 +184,20 @@ export const TranslatorView: React.FC = () => {
       <p className="text-base text-[#4b5750] mb-8 max-w-2xl">
         Keep the source close. Choose an official UEB or Bharati Braille table and inspect Unicode output.
       </p>
+      <section className="mb-8 p-4 bg-[#fffefa] border border-[#3155E7] rounded-md space-y-3" aria-labelledby="braille-to-text-heading">
+        <h2 id="braille-to-text-heading" className="text-xl font-bold">Braille to Text</h2>
+        <p className="text-sm">Paste Unicode Braille and decode it with the selected language table.</p>
+        <label htmlFor="braille-reverse-input" className="block text-sm font-semibold">Unicode Braille input</label>
+        <textarea id="braille-reverse-input" value={brailleInput} onChange={(e) => setBrailleInput(e.target.value)} rows={4} spellCheck={false} placeholder="Paste Braille: ⠓⠑⠇⠇⠕" className="w-full p-3 border rounded text-2xl font-mono" />
+        <div className="flex gap-2 flex-wrap">
+          <button type="button" onClick={() => { const decoded = decodeBraille(brailleInput, selectedTable); setDecodedText(decoded.text); setDecodeWarning(decoded.warning); setSignalState(decoded.success ? "success" : "error"); setSignalMessage(decoded.success ? "Braille decoding completed." : "Decoding completed with unsupported or empty input."); }} className="px-4 py-2 bg-[#3155E7] text-white rounded font-bold">Decode Braille</button>
+          <button type="button" onClick={() => { setBrailleInput(""); setDecodedText(""); setDecodeWarning(""); }} className="px-4 py-2 border rounded">Clear</button>
+        </div>
+        <label htmlFor="braille-decoded-output" className="block text-sm font-semibold">Decoded text</label>
+        <textarea id="braille-decoded-output" readOnly value={decodedText} rows={4} className="w-full p-3 border rounded" aria-live="polite" />
+        {decodedText && <div className="flex gap-2 flex-wrap"><button type="button" onClick={() => navigator.clipboard.writeText(decodedText)} className="px-3 py-2 border rounded">Copy decoded text</button><button type="button" onClick={() => speakText(decodedText, { lang: currentTableInfo.languageCode })} className="px-3 py-2 border rounded">Read decoded text aloud</button></div>}
+        {decodeWarning && <p className="text-sm text-[#62430b] bg-[#fff7e6] border p-3 rounded">{decodeWarning}</p>}
+      </section>
 
       {/* Language / Standard Selector */}
       <div className="bg-[#fffefa] p-4 border border-[#d8d7d0] rounded-md mb-6">
