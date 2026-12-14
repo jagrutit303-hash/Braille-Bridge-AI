@@ -147,25 +147,33 @@ export function retrieveStudyPassages(query: string, source: string, limit = 4):
 export function formatRetrievedConceptFallback(
   concept: string,
   filename: string,
-  passages: RetrievedStudyPassage[]
+  passages: RetrievedStudyPassage[],
+  language = "en"
 ): string {
   const title = concept.trim() || "this concept";
-  if (!passages.length) {
-    return 'I could not find "' + title + '" in the extracted text from ' + filename + '. Check the spelling or try a term from the PDF heading.';
-  }
+  const lang = language.split("-")[0];
+  const copy: Record<string, { intro: string; idea: string; matches: string; source: string; recap: string; unavailable: string; missing: string }> = {
+    en: { intro: "Let’s understand", idea: "Key idea from your PDF", matches: "Relevant passages retrieved from", source: "What the document says", recap: "Quick recap", unavailable: "AI explanation is unavailable, so these are the relevant passages retrieved from your uploaded material.", missing: "I could not find a relevant passage in the extracted PDF text. Try a key term or heading from the document." },
+    hi: { intro: "आइए समझते हैं", idea: "आपकी PDF का मुख्य विचार", matches: "यहाँ से मिले प्रासंगिक अंश", source: "दस्तावेज़ में क्या दिया है", recap: "संक्षिप्त पुनरावलोकन", unavailable: "AI व्याख्या अभी उपलब्ध नहीं है। इसलिए आपकी सामग्री से मिले प्रासंगिक अंश दिखाए जा रहे हैं।", missing: "निकाले गए PDF पाठ में इससे जुड़ा अंश नहीं मिला। दस्तावेज़ का कोई मुख्य शब्द या शीर्षक लिखकर देखें।" },
+    kn: { intro: "ಸರಳವಾಗಿ ಅರ್ಥಮಾಡಿಕೊಳ್ಳೋಣ", idea: "ನಿಮ್ಮ PDF ನ ಮುಖ್ಯ ವಿಚಾರ", matches: "ಹೊಂದಿಕೆಯಾದ ಸಂಬಂಧಿತ ಭಾಗಗಳು", source: "ದಾಖಲೆಯಲ್ಲಿ ಏನು ಹೇಳಲಾಗಿದೆ", recap: "ಸಂಕ್ಷಿಪ್ತ ಸಾರಾಂಶ", unavailable: "AI ವಿವರಣೆ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ಆದ್ದರಿಂದ ನಿಮ್ಮ ದಾಖಲೆಯಿಂದ ದೊರೆತ ಸಂಬಂಧಿತ ಭಾಗಗಳನ್ನು ತೋರಿಸಲಾಗಿದೆ.", missing: "PDF ನಿಂದ ಪಡೆದ ಪಠ್ಯದಲ್ಲಿ ಸಂಬಂಧಿತ ಭಾಗ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ದಾಖಲೆಯ ಮುಖ್ಯ ಪದ ಅಥವಾ ಶೀರ್ಷಿಕೆಯನ್ನು ನಮೂದಿಸಿ." },
+    ta: { intro: "எளிமையாகப் புரிந்துகொள்வோம்", idea: "உங்கள் PDF-இன் முக்கியக் கருத்து", matches: "கிடைத்த தொடர்புடைய பகுதிகள்", source: "ஆவணம் கூறுவது", recap: "சுருக்கம்", unavailable: "AI விளக்கம் இப்போது கிடைக்கவில்லை. உங்கள் ஆவணத்திலிருந்து கிடைத்த பகுதிகள் காட்டப்படுகின்றன.", missing: "PDF உரையில் தொடர்புடைய பகுதி கிடைக்கவில்லை. ஆவணத்தின் முக்கியச் சொல்லை அல்லது தலைப்பை முயற்சிக்கவும்." },
+    bn: { intro: "সহজভাবে বুঝে নিই", idea: "আপনার PDF-এর মূল ধারণা", matches: "মিল পাওয়া প্রাসঙ্গিক অংশ", source: "নথিতে যা বলা হয়েছে", recap: "সংক্ষিপ্ত পুনরালোচনা", unavailable: "AI ব্যাখ্যা এখন উপলব্ধ নয়। তাই আপনার নথি থেকে পাওয়া প্রাসঙ্গিক অংশ দেখানো হচ্ছে।", missing: "PDF থেকে নেওয়া লেখায় প্রাসঙ্গিক অংশ পাওয়া যায়নি। নথির কোনো মূল শব্দ বা শিরোনাম দিয়ে চেষ্টা করুন।" },
+  };
+  const labels = copy[lang] || copy.en;
+  if (!passages.length) return labels.missing;
   const lines = passages.slice(0, 3).map((passage, index) =>
-    (index + 1) + ". " + passage.text.replace(/\s+/g, " ").trim()
+    (index + 1) + ". " + passage.text.replace(/\\s+/g, " ").trim()
   );
   return [
-    "Let’s break down " + title + ".",
+    labels.intro + " " + title + ".",
     "",
-    "Key idea from your PDF",
-    "The passages below are the closest matches I found in " + filename + ".",
+    labels.idea,
+    labels.matches + " " + filename + ".",
     "",
-    "What the document says",
+    labels.source,
     ...lines,
     "",
-    "Quick recap",
-    "These points are retrieved from your uploaded material. The free AI explanation model is unavailable right now, so I’m showing the relevant evidence rather than guessing at an explanation.",
-  ].join("\n");
+    labels.recap,
+    labels.unavailable,
+  ].join("\\n");
 }
