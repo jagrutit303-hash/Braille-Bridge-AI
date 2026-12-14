@@ -1273,25 +1273,14 @@ export async function executeAgentStep(
     }
 
     case "explain_concept": {
-      const concept = step.parameters.concept || "";
-      const activeDoc = getActiveDocumentContext();
-      if (activeDoc?.text) {
-        const qa = await queryBackendAgentAnswer(`explain ${concept}`, context.currentPage, activeLang);
-        return {
-          success: true,
-          message: qa.message,
-          data: qa,
-        };
+      // General concept questions should work even when no document is uploaded.
+      // When a document exists, the answer endpoint can ground the response in it.
+      const concept = String(step.parameters.concept || "").trim();
+      if (!concept) {
+        return { success: false, message: await localizeReply("Please tell me which topic you would like explained.", activeLang) };
       }
-      const fallbackMsg = await localizeReply(
-        `Explanation for ${concept}: No study document is currently uploaded. Go to Study Companion (Alt+3) to upload notes so I can explain "${concept}" directly from your material.`,
-        activeLang
-      );
-      return {
-        success: true,
-        message: fallbackMsg,
-        data: { suggestedPage: "study", suggestedPageLabel: "Open Study Companion", grounded: false },
-      };
+      const qa = await queryBackendAgentAnswer(`Explain ${concept}`, context.currentPage, activeLang);
+      return { success: true, message: qa.message, data: qa };
     }
 
     case "general_agent_response": {
