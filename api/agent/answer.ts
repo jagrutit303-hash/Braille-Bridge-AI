@@ -47,8 +47,13 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
   const query = typeof body.query === "string" ? body.query.trim().slice(0, 2000) : "";
   if (!query) return res.status(400).json({ error: "Missing query" });
-  const requestedLanguage = typeof body.language === "string" ? body.language.slice(0, 12) : "en";
-  const language = SUPPORTED_LANGUAGES.has(requestedLanguage) ? requestedLanguage : "en";
+  const requestedLanguage = body.language === undefined || body.language === null || body.language === ""
+    ? "en"
+    : typeof body.language === "string" ? body.language.slice(0, 12) : "";
+  if (!SUPPORTED_LANGUAGES.has(requestedLanguage)) {
+    return res.status(400).json({ error: "Unsupported response language. Choose English, Hindi, Kannada, Tamil, or Bengali." });
+  }
+  const language = requestedLanguage;
   const activeDocument = body.activeDocument && typeof body.activeDocument.text === "string"
     ? { filename: typeof body.activeDocument.filename === "string" ? body.activeDocument.filename.slice(0, 160) : "your document", text: body.activeDocument.text.slice(0, 12000) }
     : null;
