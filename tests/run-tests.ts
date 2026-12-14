@@ -181,6 +181,12 @@ const decodedTamil = decodeBraille("⠅", "ta-in-g1");
 assert(decodedTamil.text === "க", "Tamil Bharati reverse mapping uses the selected script");
 const decodedBengali = decodeBraille("⠅", "bn-in-g1");
 assert(decodedBengali.text === "ক", "Bengali Bharati reverse mapping uses the selected script");
+const decodedLines = decodeBraille("⠁\\n⠃", "en-ueb-g1");
+assert(decodedLines.text === "a\\nb", "UEB reverse decoding preserves newline characters");
+const decodedBlankCell = decodeBraille("⠁⠀⠃", "en-ueb-g1");
+assert(decodedBlankCell.text === "a b", "Unicode Braille blank cell is decoded as a word space");
+const decodedFallback = decodeBraille("⠅", "unknown-table");
+assert(decodedFallback.text === "k", "Unknown table IDs safely use the documented English fallback");
 const unknownBraille = decodeBraille("⣿", "en-ueb-g1");
 assert(unknownBraille.unsupportedCells.length === 1 && unknownBraille.text.includes("�"), "Unknown Braille cells are reported instead of silently discarded");
 
