@@ -653,10 +653,6 @@ Use a familiar everyday analogy only when it is clearly labelled as an analogy a
   }
 });
 
-y) {
-    return res.status(500).json({ error: err?.message || "Internal server error" });
-  }
-});
 
 // 2. Q&A Grounded in uploaded notes (with optional targetLanguage translation)
 app.post("/api/study/ask", async (req, res) => {
