@@ -42,7 +42,9 @@
     const utterance = new SpeechSynthesisUtterance(text.slice(0, 30000));
     utterance.rate = Math.min(2, Math.max(.5, Number(rate) || 1));
     utterance.lang = document.documentElement.lang || navigator.language || "en-US";
-    const voices = speechSynthesis.getVoices();\n    const chosenVoice = voices.find((voice) => voice.name === voiceName);\n    if (chosenVoice) utterance.voice = chosenVoice;
+    const voices = speechSynthesis.getVoices();
+    const chosenVoice = voices.find((voice) => voice.name === voiceName);
+    if (chosenVoice) utterance.voice = chosenVoice;
     speechSynthesis.speak(utterance);
     return { ok:true, message:"Reading started." };
   }
