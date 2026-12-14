@@ -473,19 +473,19 @@ async function extractImageViaOcr(
       const ret = await worker.recognize(file);
       clean = (ret?.data?.text || "").trim();
     }
-    const words = clean ? clean.split(/\s+/).length : 0;
+
+    const words = clean ? clean.split(/\s+/).filter(Boolean).length : 0;
     return {
       success: words > 0,
       text: clean,
       pageCount: 1,
       wordCount: words,
       charCount: clean.length,
-      method: "Handwriting-Enhanced Tesseract OCR (Image)",
+      method: "Tesseract multilingual OCR (image)",
       filename: file.name,
-      warning:
-        words === 0
-          ? "No clear handwriting or printed text could be recognized in this image."
-          : undefined,
+      warning: words === 0
+        ? "No readable text was recognized. Try a sharper, well-lit image or select the document's language before scanning."
+        : undefined,
     };
   } catch (err: any) {
     return {
@@ -494,13 +494,13 @@ async function extractImageViaOcr(
       pageCount: 0,
       wordCount: 0,
       charCount: 0,
-      method: "OCR",
+      method: "Tesseract OCR",
       filename: file.name,
       error: `Image OCR error: ${err?.message || "Could not scan image"}`,
     };
   } finally {
     if (worker) {
-      try { await worker.terminate(); } catch { /* ignore worker cleanup errors */ }
+      try { await worker.terminate(); } catch { /* ignore cleanup errors */ }
     }
   }
 }
