@@ -35,12 +35,14 @@ export const DocumentReaderView: React.FC = () => {
   const [selectedLanguage, setSelectedLanguage] = useState<string>("en-ueb-g1");
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     setIsProcessing(true);
+    setExtractionResult(null);
     setSignalState("processing");
-    setSignalMessage(`Extracting text from ${file.name}…`);
+    setSignalMessage(`Opening ${file.name}…`);
 
     // Reset previous action outputs
     setBrailleResult(null);
@@ -50,7 +52,9 @@ export const DocumentReaderView: React.FC = () => {
     setIsReadingAloud(false);
 
     try {
-      const res = await extractDocumentFile(file);
+      const res = await extractDocumentFile(file, (status) => {
+        setSignalMessage(status);
+      });
       setExtractionResult(res);
 
       if (res.success && res.text.trim()) {
@@ -65,6 +69,8 @@ export const DocumentReaderView: React.FC = () => {
       setSignalMessage(`Error reading document: ${err?.message || "Unknown error"}`);
     } finally {
       setIsProcessing(false);
+      // Allow the same PDF to be selected again after an error or correction.
+      input.value = "";
     }
   };
 
@@ -223,7 +229,7 @@ export const DocumentReaderView: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-[#202522]">Upload document</h2>
             <p className="text-xs text-[#59685d]">
-              Supported: .txt, .md, .csv, and text-based .pdf files (processed locally in browser)
+              Supported: text PDFs and scanned/image PDFs (OCR), plus DOCX, PPTX, ODT, EPUB, text files, and images. PDF processing runs locally in your browser.
             </p>
           </div>
 
