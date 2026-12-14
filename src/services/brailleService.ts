@@ -556,6 +556,89 @@ export function translate(text: string, tableId: string): TranslationResult {
   };
 }
 
+
+export interface BrailleDecodeResult {
+  success: boolean;
+  text: string;
+  language: string;
+  warning: string;
+  ambiguousCells: number[];
+  unsupportedCells: string[];
+}
+
+/**
+ * Decode Unicode Braille using the selected built-in character table.
+ * This is a best-effort character decoder, not a substitute for a complete
+ * Liblouis translator: context, contractions, capitalization and ambiguous
+ * Bharati cells cannot always be reconstructed from isolated cells.
+ */
+export function decodeBraille(input: string, tableId: string): BrailleDecodeResult {
+  const info = BRAILLE_TABLES[tableId] || BRAILLE_TABLES["en-ueb-g1"];
+  const reverse = new Map<string, string[]>();
+  const add = (braille: string, text: string) => {
+    const chars = reverse.get(braille) || [];
+    if (!chars.includes(text)) chars.push(text);
+    reverse.set(braille, chars);
+  };
+
+  if (tableId.startsWith("en-ueb")) {
+    Object.entries(LATIN_MAP).forEach(([k, v]) => add(v, k));
+    Object.entries(DIGIT_MAP).forEach(([k, v]) => add(v, k));
+    Object.entries(PUNCTUATION_MAP).forEach(([k, v]) => add(v, k));
+    if (tableId === "en-ueb-g2") {
+      Object.entries(WHOLE_WORD_CONTRACTIONS).forEach(([k, v]) => add(v, k));
+      SUBSTRING_CONTRACTIONS.forEach(([k, v]) => add(v, k));
+    }
+  } else {
+    const map = tableId === "hi-in-g1" ? BHARATI_DEVANAGARI_MAP
+      : tableId === "kn-in-g1" ? BHARATI_KANNADA_MAP
+      : tableId === "ta-in-g1" ? BHARATI_TAMIL_MAP : BHARATI_BENGALI_MAP;
+    Object.entries(map).sort((a, b) => b[1].length - a[1].length)
+      .forEach(([char, braille]) => add(braille, char));
+  }
+
+  const cells = Array.from(input);
+  const output: string[] = [];
+  const ambiguousCells: number[] = [];
+  const unsupportedCells: string[] = [];
+  let numberMode = false;
+  let capitalNext = false;
+
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i];
+    if (cell === " ") { output.push(" "); numberMode = false; capitalNext = false; continue; }
+    if (cell === "\\n" || cell === "\\t") { output.push(cell); numberMode = false; continue; }
+    if (cell === "⠼" && tableId.startsWith("en-ueb")) { numberMode = true; continue; }
+    if (cell === "⠠" && tableId.startsWith("en-ueb")) { capitalNext = true; continue; }
+    const candidates = reverse.get(cell);
+    if (!candidates?.length) { unsupportedCells.push(cell); output.push("�"); numberMode = false; continue; }
+    if (candidates.length > 1) ambiguousCells.push(i + 1);
+    let decoded = candidates[0];
+    if (numberMode && tableId.startsWith("en-ueb")) {
+      const digit = Object.entries(DIGIT_MAP).find(([, value]) => value === cell)?.[0];
+      if (digit) decoded = digit;
+      else numberMode = false;
+    }
+    if (capitalNext && /^[a-z]$/.test(decoded)) decoded = decoded.toUpperCase();
+    capitalNext = false;
+    output.push(decoded);
+  }
+
+  const text = output.join("");
+  return {
+    success: Boolean(input.trim()) && unsupportedCells.length === 0,
+    text,
+    language: info.name,
+    ambiguousCells,
+    unsupportedCells,
+    warning: [
+      "Best-effort built-in reverse mapping only. It cannot reliably resolve context-dependent UEB Grade 2 contractions or ambiguous Bharati Braille cells. Verify important text with a qualified transcriber.",
+      ambiguousCells.length ? "Some cells have multiple possible source characters; the first table entry is shown." : "",
+      unsupportedCells.length ? "Some cells could not be decoded and are shown as replacement characters." : "",
+    ].filter(Boolean).join(" "),
+  };
+}
+
 /**
  * Returns raised dots [1..6] for a single Braille character
  */
