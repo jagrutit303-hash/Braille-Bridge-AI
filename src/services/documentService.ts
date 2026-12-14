@@ -264,7 +264,7 @@ export async function extractDocumentFile(
   }
 
   if (ext === "pdf" || file.type === "application/pdf") return extractPdfFile(file, onProgress);
-  if (file.type.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "bmp", "gif"].includes(ext)) {
+  if (file.type.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"].includes(ext)) {
     return extractImageViaOcr(file, onProgress);
   }
 
