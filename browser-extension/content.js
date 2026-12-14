@@ -35,21 +35,21 @@
     while ((node = walker.nextNode()) && parts.join(" ").length < 30000) parts.push(node.nodeValue.trim());
     return parts.join(" ").replace(/\s+/g, " ").slice(0, 30000);
   }
-  function speak(text, rate) {
+  function speak(text, rate, voiceName) {
     if (!("speechSynthesis" in window)) return { ok:false, error:"Speech synthesis is not supported in this browser." };
     if (!text.trim()) return { ok:false, error:"There is no readable text on this page." };
     speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text.slice(0, 30000));
     utterance.rate = Math.min(2, Math.max(.5, Number(rate) || 1));
-    utterance.lang = document.documentElement.lang || navigator.language || "en-US";
+    utterance.lang = document.documentElement.lang || navigator.language || "en-US";\n    const voices = speechSynthesis.getVoices();\n    const chosenVoice = voices.find((voice) => voice.name === voiceName);\n    if (chosenVoice) utterance.voice = chosenVoice;
     speechSynthesis.speak(utterance);
     return { ok:true, message:"Reading started." };
   }
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     try {
-      if (message.type === "BB_GET_PAGE_TEXT") sendResponse({ ok:true, text:pageText() });
-      else if (message.type === "BB_SPEAK_PAGE") sendResponse(speak(pageText(), message.rate));
-      else if (message.type === "BB_SPEAK_TEXT") sendResponse(speak(String(message.text || ""), message.rate));
+      if (message.type === "BB_GET_PAGE_TEXT") sendResponse({ ok:true, text:pageText() });\n      else if (message.type === "BB_GET_VOICES") sendResponse({ ok:true, voices:speechSynthesis.getVoices().map((voice) => ({name:voice.name,lang:voice.lang})) });
+      else if (message.type === "BB_SPEAK_PAGE") sendResponse(speak(pageText(), message.rate, message.voiceName));
+      else if (message.type === "BB_SPEAK_TEXT") sendResponse(speak(String(message.text || ""), message.rate, message.voiceName));
       else if (message.type === "BB_SPEECH_CONTROL") {
         if (message.action === "pause") speechSynthesis.pause();
         if (message.action === "resume") speechSynthesis.resume();
