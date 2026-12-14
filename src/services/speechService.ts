@@ -619,9 +619,9 @@ export function getLastSpokenText(): string {
   return lastSpokenText;
 }
 
-export function repeatLastSpoken(): boolean {
+export function repeatLastSpoken(overrides: Partial<TTSOptions> = {}): boolean {
   if (!lastSpokenText) return false;
-  speakText(lastSpokenText, lastSpokenOptions);
+  speakText(lastSpokenText, { ...lastSpokenOptions, ...overrides });
   return true;
 }
 
