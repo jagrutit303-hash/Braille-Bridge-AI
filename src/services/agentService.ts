@@ -1136,7 +1136,7 @@ export async function executeAgentStep(
       const suffix = activeDoc.text.length > 10000 ? " The document is long, so I read the first section. Ask me to continue for the next part." : "";
       return {
         success: true,
-        message: await localizeReply("Reading " + activeDoc.filename + ". " + readableText + suffix, activeLang),
+        message: "Reading " + activeDoc.filename + ". " + readableText + suffix,
         data: { sourceType: "document", grounded: true, filename: activeDoc.filename },
       };
     }
