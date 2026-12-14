@@ -86,6 +86,13 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     return () => window.removeEventListener("braillebridge-doc-change", onDocChange);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      voiceSessionEnabledRef.current = false;
+      stopListening();
+    };
+  }, []);
+
   const activeSpeed = onSpeechSpeedChange ? propSpeechSpeed : localSpeed;
   const phrases = getPhrases(language);
   const recognitionSupported = isSpeechRecognitionSupported();
@@ -325,7 +332,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     setPendingStep(null);
     setSignalState("idle");
     setSignalMessage(phrases.actionCanceled);
-    speakText(phrases.actionCanceled, { lang: language, rate: activeSpeed });
+    speakText(phrases.actionCanceled, { lang: language, rate: activeSpeed, onEnd: restartContinuousListening, onError: restartContinuousListening });
     playEarcon("stop");
   };
 
