@@ -166,22 +166,7 @@ export const TranslatorView: React.FC = () => {
     speakText(`Braille dot breakdown: ${spoken}`);
   };
 
-  useEffect(() => {
-    const onSpaceRead = () => {
-      if (result?.originalText) {
-        setIsReadingAloud(true);
-        speakText(result.originalText, {
-          lang: currentTableInfo.languageCode,
-          onEnd: () => setIsReadingAloud(false),
-          onError: () => setIsReadingAloud(false),
-        });
-      } else {
-        handleReadTranslatorHelp();
-      }
-    };
-    window.addEventListener("braillebridge-space-read", onSpaceRead);
-    return () => window.removeEventListener("braillebridge-space-read", onSpaceRead);
-  });
+
 
   return (
     <main id="main-content" className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
