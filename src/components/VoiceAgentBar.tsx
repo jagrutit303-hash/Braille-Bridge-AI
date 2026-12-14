@@ -83,6 +83,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
 
   const isExecutingRef = useRef<boolean>(false);
   const continuousModeRef = useRef<boolean>(continuousMode);
+  const voiceSessionEnabledRef = useRef<boolean>(false);
   continuousModeRef.current = continuousMode;
   const phrases = getPhrases(language);
 
@@ -164,11 +165,13 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
 
   const handleToggleListening = () => {
     if (isListening) {
+      voiceSessionEnabledRef.current = false;
       stopListening();
       setIsListening(false);
       setSignalState("idle");
       setStatusMessage(phrases.listeningPaused);
     } else {
+      voiceSessionEnabledRef.current = true;
       setInterimText("");
       stopSpeaking();
       const started = startListening(
@@ -190,9 +193,10 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
             handleProcessVoiceCommand(finalText);
           },
           onEnd: () => {
-            // Recognition ends after each utterance on some browsers. Restart is
-            // coordinated after the spoken response, not here, to avoid racing the agent.
             setIsListening(false);
+            if (voiceSessionEnabledRef.current && continuousModeRef.current && !isExecutingRef.current) {
+              window.setTimeout(() => restartContinuousListening(), 650);
+            }
           },
           onError: (err) => {
             setIsListening(false);
@@ -313,7 +317,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
   };
 
   const restartContinuousListening = () => {
-    if (!continuousModeRef.current || isExecutingRef.current || isSpeaking()) return;
+    if (!voiceSessionEnabledRef.current || !continuousModeRef.current || isExecutingRef.current || isSpeaking()) return;
     const started = startListening(
       {
         onStart: () => {
