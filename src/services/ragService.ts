@@ -33,13 +33,13 @@ const RAG_STOP_WORDS = new Set([
 
 const INDIC_SUFFIXES = [
   // Kannada
-  "ಗಳಿಂದ", "ಗಳಿಗೆ", "ವನ್ನು", "ದಲ್ಲಿ", "ದಿಂದ", "ಗಳ", "ಗಳು", "ಕ್ಕೆ", "ವನ್ನು", "ದ", "ಯ", "ಗೆ", "ಲಿ", "ನ",
+  "ಗಳಿಂದ", "ಗಳಿಗೆ", "ವನ್ನು", "ದಲ್ಲಿ", "ದಿಂದ", "ಗಳ", "ಗಳು", "ಕ್ಕೆ", "ವನ್ನು", "ವು", "ದ", "ಯ", "ಗೆ", "ಲಿ", "ನ",
   // Hindi
-  "ाओं", "ियों", "ों", "ें", "ा", "ी", "े", "का", "की", "के", "में", "से",
+  "ाओं", "ि", "ियों", "ों", "ें", "ा", "ी", "े", "का", "की", "के", "में", "से",
   // Tamil
-  "ங்களுக்கு", "ங்களின்", "களில்", "த்தை", "னால்", "இன்", "கள்", "க்கு", "யை", "யின்", "ஐ", "இல்",
+  "ங்களுக்கு", "ங்களின்", "களில்", "த்தை", "னால்", "இன்", "கள்", "க்கு", "யை", "யின்", "ஐ", "இல்", "உம்",
   // Bengali
-  "গুলো", "গুলির", "গুলোর", "দের", "কে", "তে", "য়", "ের", "রা", "টি",
+  "গুলো", "গুলির", "গুলোর", "দের", "কে", "তে", "য়", "ের", "রা", "টি", "টি",
 ];
 
 function normalizeForRetrieval(value: string): string {
@@ -116,7 +116,19 @@ export function retrieveStudyPassages(query: string, source: string, limit = 4):
     let score = 0;
     let matchedTerms = 0;
     for (const term of new Set(terms)) {
-      const occurrences = tokenCounts.get(term) || 0;
+      // Exact stem match first. For inflected Indic forms, allow a conservative
+      // same-script prefix match so query "ಅಧ್ಯಯನದ" can match source "ಅಧ್ಯಯನವು".
+      let occurrences = tokenCounts.get(term) || 0;
+      if (!occurrences && Array.from(term).length >= 3) {
+        for (const [candidate, count] of tokenCounts.entries()) {
+          const shared = Array.from(term).findIndex((char, index) => char !== Array.from(candidate)[index]);
+          const commonLength = shared === -1 ? Math.min(Array.from(term).length, Array.from(candidate).length) : shared;
+          if (commonLength >= Math.min(4, Math.min(Array.from(term).length, Array.from(candidate).length)) &&
+              (term.startsWith(candidate) || candidate.startsWith(term))) {
+            occurrences += count;
+          }
+        }
+      }
       if (occurrences > 0) {
         matchedTerms++;
         score += Math.min(occurrences, 3) * (Array.from(term).length >= 5 ? 2 : 1);
