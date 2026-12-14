@@ -55,6 +55,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
   const continuousModeRef = useRef<boolean>(true);
   const pendingStepRef = useRef<AgentStep | null>(null);
   const voiceSessionEnabledRef = useRef<boolean>(false);
+  const receivedVoiceResultRef = useRef<boolean>(false);
   continuousModeRef.current = continuousMode;
   pendingStepRef.current = pendingStep;
   const [transcript, setTranscript] = useState<string>("");
@@ -152,10 +153,15 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     if (!voiceSessionEnabledRef.current || !continuousModeRef.current) return;
     const started = startListening(
       {
-        onStart: () => { setIsRecording(true); setSignalState("listening"); setSignalMessage(phrases.listeningPrompt); },
+        onStart: () => { receivedVoiceResultRef.current = false; setIsRecording(true); setSignalState("listening"); setSignalMessage(phrases.listeningPrompt); },
         onInterim: setInterimText,
-        onResult: (finalText) => { stopListening(); setTranscript(finalText); setInterimText(""); setIsRecording(false); executeVoiceCommand(finalText); },
-        onEnd: () => setIsRecording(false),
+        onResult: (finalText) => { receivedVoiceResultRef.current = true; stopListening(); setTranscript(finalText); setInterimText(""); setIsRecording(false); executeVoiceCommand(finalText); },
+        onEnd: () => {
+          setIsRecording(false);
+          if (!receivedVoiceResultRef.current && voiceSessionEnabledRef.current && continuousModeRef.current) {
+            window.setTimeout(() => restartContinuousListening(), 650);
+          }
+        },
         onError: (err) => { setIsRecording(false); setSignalState("error"); setSignalMessage(phrases.speechError(err)); },
       },
       language,
@@ -174,17 +180,20 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     }
 
     voiceSessionEnabledRef.current = true;
+    voiceSessionEnabledRef.current = true;
     stopSpeaking();
     setInterimText("");
     const started = startListening(
       {
         onStart: () => {
+          receivedVoiceResultRef.current = false;
           setIsRecording(true);
           setSignalState("listening");
           setSignalMessage(phrases.listeningPrompt);
         },
         onInterim: (interim) => setInterimText(interim),
         onResult: (finalText) => {
+          receivedVoiceResultRef.current = true;
           stopListening();
           setTranscript(finalText);
           setInterimText("");
