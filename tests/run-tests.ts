@@ -83,7 +83,7 @@ console.log("=================================================\n");
 // ---------------------------------------------------------------------------
 console.log("0. Native-language Speech Voice Matching");
 
-const englishVoice = { lang: "en-US", name: "English Voice", default: true } as SpeechSynthesisVoice;
+const englishVoice = { lang: "en-US", name: "English Voice", default: true } as unknown as SpeechSynthesisVoice;
 const kannadaVoice = { lang: "kn-IN", name: "Kannada Voice", default: false } as SpeechSynthesisVoice;
 const hindiVoice = { lang: "hi-IN", name: "Hindi Voice", default: false } as SpeechSynthesisVoice;
 assert(
