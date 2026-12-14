@@ -1247,7 +1247,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
   lastSpokenText = rawTrimmed;
   lastSpokenOptions = { ...options, lang: langToUse };
 
-  const startPlaybackSession = (finalText: string) => {
+  const startPlaybackSession = (finalText: string, allowVoiceWait = true) => {
     if (currentSessionId !== ttsSessionId) return;
 
     const rawOrFormatted = options.raw
@@ -1256,6 +1256,21 @@ export function speakText(text: string, options: TTSOptions = {}): void {
 
     const processedText = normalizeTextForSpeechLang(rawOrFormatted, primaryLang);
     const segments = splitSpeechSegmentsWithPauses(processedText, 200);
+
+    // Some browsers populate voices asynchronously after the first getVoices() call.
+    // Wait once for voiceschanged, with a bounded timeout and stale-session guard.
+    if (allowVoiceWait && isTTSSupported() && getAvailableVoices().length === 0) {
+      let settled = false;
+      const retry = () => {
+        if (settled) return;
+        settled = true;
+        window.speechSynthesis.removeEventListener("voiceschanged", retry);
+        if (currentSessionId === ttsSessionId) startPlaybackSession(finalText, false);
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", retry);
+      window.setTimeout(retry, 1500);
+      return;
+    }
 
     // Use only a browser-installed voice whose declared language matches the
     // requested language. Never label an unofficial remote endpoint as neural TTS.
