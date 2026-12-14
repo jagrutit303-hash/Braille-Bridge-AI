@@ -17,6 +17,25 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json({ limit: "25mb" }));
 
+// CORS support for Chrome Extension & local development requests
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (
+    origin &&
+    (origin.startsWith("chrome-extension://") ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
+  ) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 // Initialize Google GenAI client if GEMINI_API_KEY is available
 let ai: GoogleGenAI | null = null;
 if (process.env.GEMINI_API_KEY) {
@@ -286,12 +305,12 @@ function localizeAsciiTerms(text: string, shortLang: string): string {
 async function translateTextContent(
   text: string,
   targetLang: string,
-  sourceLang = "en"
+  sourceLang = "auto"
 ): Promise<string> {
   const clean = (text || "").trim();
   if (!clean) return clean;
   const targetShort = (targetLang || "en").split("-")[0].toLowerCase();
-  const sourceShort = (sourceLang || "en").split("-")[0].toLowerCase();
+  const sourceShort = (sourceLang || "auto").split("-")[0].toLowerCase();
   if (targetShort === sourceShort || !["hi", "kn", "ta", "bn", "en"].includes(targetShort)) {
     return clean;
   }
@@ -554,6 +573,233 @@ function ruleBasedQuizGenerator(context: string): Array<{
 // API Endpoints
 // ---------------------------------------------------------------------------
 
+async function runAiWithRuleFallback(
+  systemPrompt: string,
+  userPrompt: string,
+  fallbackFn: () => string,
+  maxTokens = 380
+): Promise<{ text: string; isAiGenerated: boolean; provider: string }> {
+  if (HUGGINGFACE_API_KEY && !hfInferenceForbidden) {
+    try {
+      const hfReply = await callHuggingFaceChat(
+        [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        maxTokens
+      );
+      if (hfReply && hfReply.trim().length > 10) {
+        return { text: hfReply.trim(), isAiGenerated: true, provider: "huggingface" };
+      }
+    } catch (hfErr: any) {
+      console.warn("Hugging Face extension fallback:", hfErr?.message);
+    }
+  }
+
+  if (ai) {
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: `${systemPrompt}\n\n${userPrompt}`,
+      });
+      if (response.text && response.text.trim()) {
+        return { text: response.text.trim(), isAiGenerated: true, provider: "gemini" };
+      }
+    } catch (geminiErr: any) {
+      console.warn("Gemini extension fallback:", geminiErr?.message);
+    }
+  }
+
+  return { text: fallbackFn(), isAiGenerated: false, provider: "local-rule-based" };
+}
+
+function ruleBasedSimplifyText(rawText: string): string {
+  const replacements: Array<[RegExp, string]> = [
+    [/\butilize\b/gi, "use"],
+    [/\bfacilitate\b/gi, "help"],
+    [/\bsubsequently\b/gi, "next"],
+    [/\bconsequently\b/gi, "so"],
+    [/\bnevertheless\b/gi, "still"],
+    [/\bapproximately\b/gi, "about"],
+    [/\bdemonstrate\b/gi, "show"],
+    [/\bin order to\b/gi, "to"],
+    [/\bprior to\b/gi, "before"],
+    [/\bcommence\b/gi, "start"],
+    [/\bterminate\b/gi, "end"],
+  ];
+
+  let simplified = rawText.replace(/\s+/g, " ").trim();
+  for (const [pattern, replacement] of replacements) {
+    simplified = simplified.replace(pattern, replacement);
+  }
+
+  const units = simplified
+    .split(/(?<=[.!?।॥])\s+|;\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (units.length <= 1 && simplified.length > 140) {
+    const clauses = simplified
+      .split(/,\s+(?=(?:and|but|which|because|while|although|so)\b)/i)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    return clauses.map((c) => `• ${c.charAt(0).toUpperCase() + c.slice(1)}`).join("\n");
+  }
+
+  return units.slice(0, 6).map((u) => `• ${u}`).join("\n");
+}
+
+function ruleBasedSummarizePage(rawText: string, title = ""): { summary: string; bullets: string[] } {
+  const units = splitContextUnits(rawText);
+  if (units.length === 0) {
+    const trimmed = rawText.trim().slice(0, 400);
+    return {
+      summary: trimmed || "No readable page content found to summarize.",
+      bullets: trimmed ? [trimmed] : [],
+    };
+  }
+
+  const freq = new Map<string, number>();
+  for (const unit of units) {
+    const words = unit.toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+    for (const w of words) {
+      freq.set(w, (freq.get(w) || 0) + 1);
+    }
+  }
+
+  const titleTerms = (title || "").toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+  const scored = units.map((unit, idx) => {
+    const words = unit.toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+    let score = idx === 0 ? 4 : idx < 3 ? 2 : 0;
+    for (const w of words) score += Math.min(3, freq.get(w) || 0);
+    for (const tw of titleTerms) if (unit.toLowerCase().includes(tw)) score += 3;
+    if (unit.length >= 40 && unit.length <= 220) score += 2;
+    return { unit, score, idx };
+  });
+
+  const top = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.min(5, Math.max(3, Math.ceil(units.length * 0.2))))
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.unit);
+
+  return {
+    summary: top.map((b) => `• ${b}`).join("\n"),
+    bullets: top,
+  };
+}
+
+// Health check for Chrome extension & diagnostics
+app.get("/api/health", (_req, res) => {
+  return res.json({
+    ok: true,
+    service: "braillebridge-ai",
+    aiConfigured: Boolean((HUGGINGFACE_API_KEY && !hfInferenceForbidden) || ai),
+    supabaseConnected: Boolean(supabase),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+const TARGET_LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi (हिन्दी, Devanagari script)",
+  kn: "Kannada (ಕನ್ನಡ script)",
+  ta: "Tamil (தமிழ் script)",
+  bn: "Bengali (বাংলা script)",
+};
+
+function detectScriptShortCode(text: string): string | null {
+  if (/[\u0C80-\u0CFF]/.test(text)) return "kn";
+  if (/[\u0900-\u097F]/.test(text)) return "hi";
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta";
+  if (/[\u0980-\u09FF]/.test(text)) return "bn";
+  return null;
+}
+
+async function ensureResponseLanguage(text: string, reqLang: string): Promise<string> {
+  if (!text) return text;
+  const detected = detectScriptShortCode(text);
+  if (reqLang !== "en" && ["hi", "kn", "ta", "bn"].includes(reqLang)) {
+    if (detected !== reqLang) {
+      return await translateTextContent(text, reqLang, detected || "en");
+    }
+    return text;
+  }
+  if (reqLang === "en" && detected !== null) {
+    return await translateTextContent(text, "en", detected);
+  }
+  return text;
+}
+
+// Simplify selected webpage text into clear, screen-reader friendly language
+app.post("/api/extension/simplify", async (req, res) => {
+  try {
+    const { text, targetLanguage } = req.body;
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Missing text to simplify" });
+    }
+
+    const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const langInstruction = TARGET_LANGUAGE_NAMES[reqLang] || "English";
+    const cleaned = text.trim().slice(0, 5000);
+    const result = await runAiWithRuleFallback(
+      `You rewrite complex webpage text into clear, simple, short sentences for low-vision and screen-reader users. Write your entire response in ${langInstruction}.`,
+      `Rewrite the text below in ${langInstruction} using plain, easy-to-understand language and short sentences or bullet points. Preserve the original meaning and do not switch languages.\n\nText:\n${cleaned}`,
+      () => ruleBasedSimplifyText(cleaned),
+      380
+    );
+
+    const output = await ensureResponseLanguage(result.text, reqLang);
+
+    return res.json({
+      simplified: output,
+      isAiGenerated: result.isAiGenerated,
+      provider: result.provider,
+      language: targetLanguage || "en-US",
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to simplify text" });
+  }
+});
+
+// Summarize webpage text concisely for screen-reader & Braille reading
+app.post("/api/extension/summarize", async (req, res) => {
+  try {
+    const { text, title, targetLanguage } = req.body;
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Missing webpage text to summarize" });
+    }
+
+    const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const langInstruction = TARGET_LANGUAGE_NAMES[reqLang] || "English";
+    const cleaned = text.trim().slice(0, 9000);
+    const originalWords = cleaned.split(/\s+/).filter(Boolean).length;
+    const localSummary = ruleBasedSummarizePage(cleaned, title || "");
+
+    const result = await runAiWithRuleFallback(
+      `You create concise, factual, screen-reader friendly summaries of webpages for blind and low-vision users. Write your entire summary in ${langInstruction}.`,
+      `Summarize the webpage${title ? ` ("${title}")` : ""} in ${langInstruction} into 3 to 5 clear bullet points using plain language without markdown tables. Preserve the original meaning.\n\nContent:\n${cleaned}`,
+      () => localSummary.summary,
+      420
+    );
+
+    const output = await ensureResponseLanguage(result.text, reqLang);
+
+    const summaryWords = output.split(/\s+/).filter(Boolean).length;
+    return res.json({
+      summary: output,
+      bullets: output.split("\n").map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean),
+      originalWords,
+      summaryWords,
+      isAiGenerated: result.isAiGenerated,
+      provider: result.provider,
+      language: targetLanguage || "en-US",
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to summarize page" });
+  }
+});
+
 // 1. Explain difficult concept (with optional targetLanguage translation)
 app.post("/api/study/explain", async (req, res) => {
   try {
@@ -625,10 +871,8 @@ Instructions:
       finalExplanation = ruleBasedConceptExplanation(searchableConcept, context || "");
     }
 
-    // 4. Translate into user's active voice language if non-English
-    if (reqLang !== "en" && ["hi", "kn", "ta", "bn"].includes(reqLang)) {
-      finalExplanation = await translateTextContent(finalExplanation, reqLang, "en");
-    }
+    // 4. Translate into user's active voice language if needed
+    finalExplanation = await ensureResponseLanguage(finalExplanation, reqLang);
 
     return res.json({
       explanation: finalExplanation,
@@ -1049,9 +1293,9 @@ app.get("/api/tts", async (req, res) => {
     let textToSpeak = text.trim();
 
     // Auto-translate English text into the requested Indic language so fallback TTS never spells out ASCII characters
-    if (shortLang !== "en" && /[a-zA-Z]{2,}/.test(textToSpeak)) {
+    if (shortLang !== "en" && detectScriptShortCode(textToSpeak) !== shortLang && /[a-zA-Z]{2,}/.test(textToSpeak)) {
       try {
-        const translated = await translateTextContent(textToSpeak, shortLang, "en");
+        const translated = await translateTextContent(textToSpeak, shortLang, "auto");
         if (translated && translated.trim()) {
           textToSpeak = translated.trim();
         }
@@ -1115,16 +1359,60 @@ app.post("/api/documents/extract", async (req, res) => {
     });
     const pdf = await loadingTask.promise;
     const pages: string[] = [];
+    let corruptedCount = 0;
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const tc = await page.getTextContent();
-      let pageText = "";
-      for (const item of tc.items as any[]) {
-        if (item.str) {
-          pageText += item.str + (item.hasEOL ? "\n" : " ");
+      const runs = (tc.items as any[])
+        .filter((item) => item && typeof item.str === "string" && item.str.length > 0)
+        .map((item) => {
+          const t = Array.isArray(item.transform) ? item.transform : [12, 0, 0, 12, 0, 0];
+          return {
+            str: item.str as string,
+            x: Number(t[4] || 0),
+            y: Number(t[5] || 0),
+            width: Number(item.width || 0),
+            fontSize: Math.max(8, Math.abs(t[3] || item.height || 12)),
+          };
+        });
+      runs.sort((a, b) => {
+        const tol = Math.max(3, Math.min(a.fontSize, b.fontSize) * 0.45);
+        return Math.abs(a.y - b.y) > tol ? b.y - a.y : a.x - b.x;
+      });
+      const lines: Array<{ y: number; fontSize: number; items: typeof runs }> = [];
+      for (const run of runs) {
+        const last = lines[lines.length - 1];
+        const tol = last ? Math.max(3, Math.min(last.fontSize, run.fontSize) * 0.45) : 4;
+        if (last && Math.abs(run.y - last.y) <= tol) {
+          last.items.push(run);
+        } else {
+          lines.push({ y: run.y, fontSize: run.fontSize, items: [run] });
         }
       }
-      pages.push(pageText.trim());
+      const lineStrings: string[] = [];
+      for (const line of lines) {
+        line.items.sort((a, b) => a.x - b.x);
+        let lineText = "";
+        let prev: (typeof runs)[number] | null = null;
+        for (const run of line.items) {
+          if (prev) {
+            const estW = prev.width > 0 ? prev.width : prev.str.length * prev.fontSize * 0.45;
+            const gap = run.x - (prev.x + estW);
+            const thresh = Math.max(1.5, Math.min(prev.fontSize, run.fontSize) * 0.16);
+            if (!/\s$/.test(lineText) && !/^\s/.test(run.str) && gap > thresh) {
+              lineText += " ";
+            }
+          }
+          lineText += run.str;
+          prev = run;
+        }
+        corruptedCount += (lineText.match(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu) || []).length;
+        const cleaned = lineText.replace(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu, "").replace(/[ \t]{2,}/g, " ").trim();
+        if (cleaned) lineStrings.push(cleaned);
+      }
+      if (lineStrings.length > 0) {
+        pages.push(lineStrings.join("\n"));
+      }
     }
     const fullText = pages.filter(Boolean).join("\n\n").trim();
     return res.json({
@@ -1133,6 +1421,7 @@ app.post("/api/documents/extract", async (req, res) => {
       pageCount: pdf.numPages,
       wordCount: fullText ? fullText.split(/\s+/).length : 0,
       charCount: fullText.length,
+      corruptedCount,
       method: "Backend PDF parser",
       filename: filename || "document.pdf",
     });

@@ -35,6 +35,30 @@ import {
   restoreOneTimeSession,
 } from "./services/authService";
 import { AuthModal, AuthModalMode } from "./components/AuthModal";
+import { setPendingNoteLoad, setPendingTranslatorLoad } from "./services/appContextService";
+
+const VALID_PAGES: NavPage[] = [
+  "home",
+  "dashboard",
+  "translator",
+  "study",
+  "planner",
+  "games",
+  "notice",
+  "document",
+  "voice",
+  "about",
+];
+
+function decodeExtensionPayload(raw: string): { title?: string; text?: string; tableId?: string } | null {
+  try {
+    const json = decodeURIComponent(raw);
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const CVD_LABELS: Record<ColorVisionMode, string> = {
   standard: "Standard Palette",
@@ -44,7 +68,40 @@ const CVD_LABELS: Record<ColorVisionMode, string> = {
 };
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<NavPage>("home");
+  const [currentPage, setCurrentPage] = useState<NavPage>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requested = params.get("page") as NavPage | null;
+      const hash = window.location.hash || "";
+      if (hash.startsWith("#bb-import=")) {
+        const payload = decodeExtensionPayload(hash.slice("#bb-import=".length));
+        if (payload?.text) {
+          const cleanText = String(payload.text).slice(0, 25000);
+          if (requested === "translator") {
+            setPendingTranslatorLoad({
+              text: cleanText,
+              tableId: String(payload.tableId || "en-ueb-g1"),
+            });
+          } else {
+            const title = String(payload.title || "Webpage Clip").slice(0, 120);
+            setPendingNoteLoad({
+              id: `ext-${Date.now()}`,
+              title,
+              filename: `${title.replace(/[^\w.-]+/g, "_") || "webpage_clip"}.txt`,
+              content: cleanText,
+              wordCount: cleanText.trim() ? cleanText.trim().split(/\s+/).length : 0,
+            });
+          }
+        }
+      }
+      if (requested && VALID_PAGES.includes(requested)) {
+        return requested;
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return "home";
+  });
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("login");
@@ -75,6 +132,13 @@ export default function App() {
   });
   const [speechSpeed, setSpeechSpeed] = useState<number>(1.0);
   const [pageAnnouncement, setPageAnnouncement] = useState<string>("Loaded Home page");
+
+  // Clean up extension deep-link query/hash after initial load
+  useEffect(() => {
+    if (window.location.search.includes("page=") || window.location.hash.startsWith("#bb-import=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   // Restore persisted user preferences & one-time session on boot
   useEffect(() => {

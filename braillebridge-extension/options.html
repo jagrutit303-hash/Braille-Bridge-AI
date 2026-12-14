@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrailleBridge AI — Extension Settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="options-container">
+      <header class="options-header">
+        <div class="header-left">
+          <img src="assets/logo.png" alt="BrailleBridge AI logo" class="header-logo" />
+          <div>
+            <h1>BrailleBridge AI Settings</h1>
+            <p class="subtitle">
+              Configure webpage accessibility defaults, speech preferences, Braille standards, and backend synchronization.
+            </p>
+          </div>
+        </div>
+        <button id="btn-open-app" type="button" class="btn btn-soft">Open Main App ↗</button>
+      </header>
+
+      <div id="opt-status" class="status-banner" role="status" aria-live="polite">
+        Settings loaded from Chrome storage.
+      </div>
+
+      <!-- Visual & Reading Accessibility Defaults -->
+      <section class="card" aria-labelledby="sec-visual-heading">
+        <h2 id="sec-visual-heading">Webpage Accessibility Defaults</h2>
+
+        <label class="toggle-row" for="opt-high-contrast">
+          <div>
+            <strong>High Contrast Mode (WCAG AAA)</strong>
+            <p>Apply black background, crisp white text, and high-visibility yellow links &amp; focus rings.</p>
+          </div>
+          <input id="opt-high-contrast" name="opt-high-contrast" type="checkbox" />
+        </label>
+
+        <label class="toggle-row" for="opt-reading-mode">
+          <div>
+            <strong>Reading Mode</strong>
+            <p>Center main article columns and reduce distraction from sidebars and banners.</p>
+          </div>
+          <input id="opt-reading-mode" name="opt-reading-mode" type="checkbox" />
+        </label>
+
+        <label class="toggle-row" for="opt-text-spacing">
+          <div>
+            <strong>Accessible Text Spacing</strong>
+            <p>Increase line height, letter spacing, word spacing, and paragraph separation.</p>
+          </div>
+          <input id="opt-text-spacing" name="opt-text-spacing" type="checkbox" />
+        </label>
+
+        <div class="grid-two">
+          <div class="field">
+            <label for="opt-font-scale">
+              Default Font Scale: <strong id="opt-font-scale-val">100%</strong>
+            </label>
+            <input id="opt-font-scale" name="opt-font-scale" type="range" min="100" max="160" step="10" value="100" />
+          </div>
+
+          <div class="field">
+            <label for="opt-cvd-mode">Color Vision Deficiency Mode</label>
+            <select id="opt-cvd-mode" name="opt-cvd-mode">
+              <option value="standard">Standard Color</option>
+              <option value="deuteranopia">Red-Green Safe (Deuteranopia)</option>
+              <option value="tritanopia">Blue-Yellow Safe (Tritanopia)</option>
+              <option value="monochrome">Monochrome Safe</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Speech & Braille Preferences -->
+      <section class="card" aria-labelledby="sec-speech-heading">
+        <h2 id="sec-speech-heading">Speech &amp; Braille Preferences</h2>
+
+        <div class="grid-two">
+          <div class="field">
+            <label for="opt-speech-lang">Preferred Speech Language</label>
+            <select id="opt-speech-lang" name="opt-speech-lang">
+              <option value="auto">Auto-detect Script</option>
+              <option value="en-US">English (US)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="hi-IN">Hindi (हिन्दी)</option>
+              <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+              <option value="ta-IN">Tamil (தமிழ்)</option>
+              <option value="bn-IN">Bengali (বাংলা)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="opt-speech-speed">Preferred Speech Speed</label>
+            <select id="opt-speech-speed" name="opt-speech-speed">
+              <option value="0.8">0.8x (Slower)</option>
+              <option value="1">1.0x (Standard)</option>
+              <option value="1.25">1.25x (Faster)</option>
+              <option value="1.5">1.5x (Rapid)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="opt-braille-table">Default Braille Translation Standard</label>
+          <select id="opt-braille-table" name="opt-braille-table"></select>
+        </div>
+
+        <div id="opt-voice-info" class="status-banner" style="font-weight: 500;">
+          Checking installed browser voices…
+        </div>
+      </section>
+
+      <!-- Backend Connectivity & Sync -->
+      <section class="card" aria-labelledby="sec-backend-heading">
+        <h2 id="sec-backend-heading">BrailleBridge AI Backend Integration</h2>
+
+        <div class="field">
+          <label for="opt-backend-url">BrailleBridge AI Server URL</label>
+          <div class="inline-row">
+            <input id="opt-backend-url" name="opt-backend-url" type="url" value="http://localhost:3000" />
+            <button id="btn-test-backend" type="button" class="btn">Test Connection</button>
+          </div>
+        </div>
+
+        <div class="inline-row">
+          <button id="btn-pull-prefs" type="button" class="btn btn-soft">
+            Import Preferences from Main App
+          </button>
+          <button id="btn-push-prefs" type="button" class="btn">
+            Sync Current Settings to Main App
+          </button>
+        </div>
+      </section>
+
+      <!-- Save / Reset Actions -->
+      <div class="actions-bar">
+        <button id="btn-reset-settings" type="button" class="btn btn-danger">Reset to Defaults</button>
+        <button id="btn-save-settings" type="button" class="btn btn-primary">Save Settings</button>
+      </div>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "BrailleBridge AI",
+  "short_name": "BrailleBridge",
+  "version": "1.0.0",
+  "description": "Universal webpage accessibility assistant: read aloud, AI simplify & summarize, UEB & Bharati Braille conversion, and WCAG AAA reading modes synced with BrailleBridge AI.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BrailleBridge AI — Universal Accessibility",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus",
+    "tts"
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Open BrailleBridge AI popup"
+    },
+    "read-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Read selected webpage text aloud"
+    }
+  }
+}

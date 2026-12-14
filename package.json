@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:extension": "node scripts/build-extension.mjs",
     "start": "node dist/server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist",

@@ -1,0 +1,154 @@
+/* BrailleBridge AI Universal Accessibility Overrides */
+
+html.bb-ext-enabled {
+  --bb-ext-font-scale: 100%;
+  --bb-ext-line-height: 1.65;
+  --bb-ext-letter-spacing: 0.02em;
+  --bb-ext-word-spacing: 0.06em;
+}
+
+html.bb-ext-enabled.bb-ext-font-scaled {
+  font-size: var(--bb-ext-font-scale) !important;
+}
+
+html.bb-ext-enabled.bb-ext-spacing body,
+html.bb-ext-enabled.bb-ext-spacing p,
+html.bb-ext-enabled.bb-ext-spacing li,
+html.bb-ext-enabled.bb-ext-spacing dd,
+html.bb-ext-enabled.bb-ext-spacing dt,
+html.bb-ext-enabled.bb-ext-spacing td,
+html.bb-ext-enabled.bb-ext-spacing th,
+html.bb-ext-enabled.bb-ext-spacing blockquote,
+html.bb-ext-enabled.bb-ext-spacing article,
+html.bb-ext-enabled.bb-ext-spacing main {
+  line-height: var(--bb-ext-line-height) !important;
+  letter-spacing: var(--bb-ext-letter-spacing) !important;
+  word-spacing: var(--bb-ext-word-spacing) !important;
+}
+
+html.bb-ext-enabled.bb-ext-spacing p {
+  margin-bottom: 1.2em !important;
+}
+
+html.bb-ext-enabled *:focus-visible {
+  outline: 3px solid #3155e7 !important;
+  outline-offset: 3px !important;
+}
+
+/* Reading Mode: reduces distraction and focuses main readable column */
+html.bb-ext-enabled.bb-ext-reading-mode body {
+  background-color: #f7f5ef !important;
+  color: #1b211d !important;
+}
+
+html.bb-ext-enabled.bb-ext-reading-mode main,
+html.bb-ext-enabled.bb-ext-reading-mode article,
+html.bb-ext-enabled.bb-ext-reading-mode [role="main"],
+html.bb-ext-enabled.bb-ext-reading-mode #mw-content-text,
+html.bb-ext-enabled.bb-ext-reading-mode #center_col {
+  max-width: 74ch !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 20px 24px !important;
+  background-color: #fffefa !important;
+  color: #1b211d !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06) !important;
+}
+
+html.bb-ext-enabled.bb-ext-reading-mode aside,
+html.bb-ext-enabled.bb-ext-reading-mode [role="complementary"],
+html.bb-ext-enabled.bb-ext-reading-mode [class*="sidebar"],
+html.bb-ext-enabled.bb-ext-reading-mode [id*="sidebar"],
+html.bb-ext-enabled.bb-ext-reading-mode [class*="newsletter"],
+html.bb-ext-enabled.bb-ext-reading-mode [class*="cookie"] {
+  opacity: 0.2 !important;
+  transition: opacity 0.2s ease !important;
+}
+
+html.bb-ext-enabled.bb-ext-reading-mode aside:hover,
+html.bb-ext-enabled.bb-ext-reading-mode [role="complementary"]:hover {
+  opacity: 1 !important;
+}
+
+/* WCAG 2.1 AAA High Contrast Mode */
+html.bb-ext-enabled.bb-ext-high-contrast,
+html.bb-ext-enabled.bb-ext-high-contrast body {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast body *:not(img):not(video):not(canvas):not(svg):not(path) {
+  background-color: #0d1117 !important;
+  color: #ffffff !important;
+  border-color: #7a8fa6 !important;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast a,
+html.bb-ext-enabled.bb-ext-high-contrast a * {
+  color: #ffd600 !important;
+  text-decoration: underline !important;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast button,
+html.bb-ext-enabled.bb-ext-high-contrast [role="button"],
+html.bb-ext-enabled.bb-ext-high-contrast input[type="submit"],
+html.bb-ext-enabled.bb-ext-high-contrast input[type="button"] {
+  background-color: #ffd600 !important;
+  color: #000000 !important;
+  border: 2px solid #ffffff !important;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast input,
+html.bb-ext-enabled.bb-ext-high-contrast textarea,
+html.bb-ext-enabled.bb-ext-high-contrast select {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #94a3b8 !important;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast *:focus-visible {
+  outline: 3px solid #ffd600 !important;
+  outline-offset: 3px !important;
+}
+
+/* Color Vision Modes (when High Contrast is not active) */
+html.bb-ext-enabled.bb-ext-cvd-monochrome:not(.bb-ext-high-contrast) {
+  filter: grayscale(100%) contrast(1.08) !important;
+}
+
+html.bb-ext-enabled.bb-ext-cvd-deuteranopia:not(.bb-ext-high-contrast) a,
+html.bb-ext-enabled.bb-ext-cvd-deuteranopia:not(.bb-ext-high-contrast) a * {
+  color: #005ab5 !important;
+  text-decoration: underline !important;
+}
+
+html.bb-ext-enabled.bb-ext-cvd-tritanopia:not(.bb-ext-high-contrast) a,
+html.bb-ext-enabled.bb-ext-cvd-tritanopia:not(.bb-ext-high-contrast) a * {
+  color: #0072b2 !important;
+  text-decoration: underline !important;
+}
+
+/* On-page floating accessibility indicator pill */
+#bb-ext-status-badge {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 2147483647;
+  background: #3155e7 !important;
+  color: #ffffff !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  padding: 8px 12px !important;
+  border-radius: 999px !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  cursor: pointer;
+}
+
+html.bb-ext-enabled.bb-ext-high-contrast #bb-ext-status-badge {
+  background: #ffd600 !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+}

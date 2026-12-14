@@ -424,6 +424,21 @@ function translateEnglishGrade2(text: string): { braille: string; unsupported: s
   return { braille: result, unsupported: Array.from(new Set(unsupported)) };
 }
 
+const INDIC_DIGIT_TO_ASCII: Record<string, string> = {
+  // Devanagari
+  "०": "0", "१": "1", "२": "2", "३": "3", "४": "4",
+  "५": "5", "६": "6", "७": "7", "८": "8", "९": "9",
+  // Kannada
+  "೦": "0", "೧": "1", "೨": "2", "೩": "3", "೪": "4",
+  "೫": "5", "೬": "6", "೭": "7", "೮": "8", "೯": "9",
+  // Bengali
+  "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4",
+  "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9",
+  // Tamil
+  "௦": "0", "௧": "1", "௨": "2", "௩": "3", "௪": "4",
+  "௫": "5", "௬": "6", "௭": "7", "௮": "8", "௯": "9",
+};
+
 /**
  * Translate Indic text using official Bharati Braille table
  */
@@ -438,9 +453,10 @@ function translateBharati(text: string, map: Record<string, string>): { braille:
       continue;
     }
 
-    // Digits (Bharati uses UEB standard digits)
-    if (ch >= "0" && ch <= "9") {
-      result += "⠼" + (DIGIT_MAP[ch] || ch);
+    // Digits (Bharati uses UEB standard digits, including native Indic digits)
+    const normalizedDigit = INDIC_DIGIT_TO_ASCII[ch] || ch;
+    if (normalizedDigit >= "0" && normalizedDigit <= "9") {
+      result += "⠼" + (DIGIT_MAP[normalizedDigit] || normalizedDigit);
       continue;
     }
 
