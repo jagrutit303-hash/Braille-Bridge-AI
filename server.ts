@@ -940,7 +940,7 @@ Return ONLY raw JSON, no code fences.`;
 });
 
 // Validate model-proposed operations before they reach the client-side executor.
-const AGENT_ALLOWED_TOOLS = new Set(["navigate_page", "read_page_content", "set_speech_speed", "switch_voice_language", "set_colorblind_mode", "set_high_contrast", "adjust_font_scale", "open_script_vault", "read_user_progress", "translate_text", "check_conflicts", "schedule_study_session", "explain_concept", "context_help"]);
+const AGENT_ALLOWED_TOOLS = new Set(["navigate_page", "read_page_content", "set_speech_speed", "switch_voice_language", "set_colorblind_mode", "set_high_contrast", "adjust_font_scale", "open_script_vault", "read_user_progress", "translate_text", "check_conflicts", "schedule_study_session", "explain_concept", "context_help", "read_active_document", "summarize_active_document"]);
 const AGENT_ALLOWED_PAGES = new Set(["home", "dashboard", "translator", "study", "games", "notice", "document", "planner", "voice", "about"]);
 function validateAgentPlan(candidate: any) {
   if (!candidate || !Array.isArray(candidate.steps) || candidate.steps.length < 1 || candidate.steps.length > 3) return null;
@@ -987,6 +987,8 @@ Available tool operations:
 12. "schedule_study_session" (REQUIRES PERMISSION) (params: title: string, date: "YYYY-MM-DD", time: "HH:mm", durationMinutes: number, subject: string)
 13. "explain_concept" (params: concept: string)
 14. "context_help" (params: currentPage: string)
+15. "read_active_document" (params: {})
+16. "summarize_active_document" (params: {})
 
 Instructions:
 1. Break down the user's intent into 1 to 3 ordered steps.
