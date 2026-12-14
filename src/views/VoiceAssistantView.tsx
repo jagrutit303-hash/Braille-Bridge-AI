@@ -388,8 +388,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
         Multilingual Voice Assistant
       </h1>
       <p className="text-base text-[#4b5750] mb-8 max-w-2xl">
-        Speak naturally or type commands in English, Kannada, Hindi, Tamil, or Bengali.
-        Every response is spoken back in your chosen language.
+        Your voice is the main way to use BrailleBridge. Ask questions, request actions, read and summarize uploaded notes, change accessibility settings, or navigate the app. I will explain what I can do, carry out supported tasks, and speak the result in your selected language.
       </p>
 
       {/* Status Signal */}
@@ -455,9 +454,9 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
       <section className="p-6 bg-[#fffefa] border border-[#d8d7d0] rounded-md shadow-sm mb-8 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-[#202522]">Speak or Enter Instruction</h2>
+            <h2 className="text-lg font-bold text-[#202522]">Talk to your assistant</h2>
             <p className="text-xs text-[#59685d]">
-              Shortcut: <kbd className="font-mono bg-[#F7F5EF] px-1.5 py-0.5 border rounded">Alt+V</kbd> anywhere · Listening in{" "}
+              Start once to begin a continuous conversation. I listen, process your request, act on supported tasks, speak the result, and listen again. Use <kbd className="font-mono bg-[#F7F5EF] px-1.5 py-0.5 border rounded">Alt+V</kbd> anywhere to toggle listening. Language:{" "}
               <strong>{SUPPORTED_LANGUAGES.find((l) => l.code === language)?.nativeName || language}</strong>
             </p>
           </div>
@@ -476,7 +475,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
             }`}
             aria-pressed={isRecording}
           >
-            <span>{isRecording ? "⏹ Stop Listening" : "🎙 Start Speaking"}</span>
+            <span>{isRecording ? "⏹ End Voice Conversation" : "🎙 Start Voice Conversation"}</span>
           </button>
         </div>
 
