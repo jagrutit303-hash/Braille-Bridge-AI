@@ -339,11 +339,18 @@ export const TranslatorView: React.FC = () => {
             )}
           </div>
 
+          {result && (
+            <p className="text-xs leading-relaxed p-3 rounded border border-[#c58a22] bg-[#fff7e6] text-[#62430b]">
+              Experimental conversion only: this built-in mapping is not verified against official UEB or Bharati Braille reference tables. Please verify important output with a qualified Braille resource. BRF embossing export is unavailable.
+            </p>
+          )}
+          <p className="sr-only" role="status" aria-live="polite">
+            {result ? `Translation complete. ${result.cellCount} Braille cells.` : ""}
+          </p>
           <div
             className="w-full p-4 min-h-[216px] bg-[#fffefa] border border-[#d8d7d0] border-t-4 border-t-[#3155E7] rounded-md font-mono text-2xl sm:text-3xl leading-relaxed text-[#202522] tracking-wider break-words selection:bg-[#3155E7]/20 select-text overflow-y-auto max-h-[350px]"
-            role="status"
-            aria-live="polite"
-            aria-label="Braille output result"
+            role="group"
+            aria-label="Braille output cells. Activate a cell to inspect its dot pattern."
           >
             {result && result.brailleText ? (
               Array.from(result.brailleText).map((char, index) => {
