@@ -3,6 +3,18 @@
  * and Speech Recognition (STT), plus accessible auditory earcons.
  */
 
+// Explicit compatibility mode for users running NVDA, JAWS, VoiceOver, or another AT.
+let screenReaderCompatibilityMode = false;
+
+export function setScreenReaderCompatibilityMode(enabled: boolean): void {
+  screenReaderCompatibilityMode = enabled;
+  if (enabled) stopSpeaking();
+}
+
+export function isScreenReaderCompatibilityMode(): boolean {
+  return screenReaderCompatibilityMode;
+}
+
 // Audio earcons using Web Audio API
 let audioCtx: AudioContext | null = null;
 
@@ -21,6 +33,7 @@ function getAudioContext(): AudioContext | null {
 }
 
 export function playEarcon(type: "start" | "stop" | "success" | "warning"): void {
+  if (screenReaderCompatibilityMode) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -1213,6 +1226,7 @@ function getLanguageDisplayName(langCode: string): string {
 // Main Entrypoint: speakText
 // ---------------------------------------------------------------------------
 export function speakText(text: string, options: TTSOptions = {}): void {
+  if (screenReaderCompatibilityMode) return;
   const rawTrimmed = text.trim();
   if (!rawTrimmed) return;
 
