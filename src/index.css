@@ -186,6 +186,10 @@ html.high-contrast .bg-\[\#202522\] {
   border-color: #ffffff !important;
 }
 
+html.high-contrast .bg-\[\#202522\] * {
+  color: #000000 !important;
+}
+
 html.high-contrast input,
 html.high-contrast textarea,
 html.high-contrast select {

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrailleBridge AI</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <!-- 1. Logo & Branding -->
+      <header class="brand-bar">
+        <div class="brand-left">
+          <img src="assets/logo.png" alt="BrailleBridge AI logo" class="brand-logo" />
+          <div>
+            <h1 class="brand-title">BrailleBridge AI</h1>
+            <p class="brand-subtitle">Universal Accessibility Suite</p>
+          </div>
+        </div>
+        <div class="brand-right">
+          <span id="backend-badge" class="status-pill" title="Backend connection status">
+            Checking…
+          </span>
+          <button
+            id="btn-popup-contrast"
+            type="button"
+            class="icon-btn"
+            aria-pressed="false"
+            aria-label="Toggle popup high contrast"
+            title="Toggle popup high contrast"
+          >
+            ◐
+          </button>
+        </div>
+      </header>
+
+      <main class="popup-main">
+        <!-- 2. Welcome Message & Current Page Status -->
+        <section class="welcome-card" aria-label="Welcome and active page status">
+          <p id="welcome-msg" class="welcome-title">Welcome to BrailleBridge AI</p>
+          <p id="status-msg" class="status-text" role="status" aria-live="polite">
+            Ready to assist on this webpage.
+          </p>
+        </section>
+
+        <!-- 3. Primary Quick Action Grid (Enable A11y, Read Page, Simplify, Summarize) -->
+        <section class="card" aria-labelledby="quick-actions-heading">
+          <h2 id="quick-actions-heading" class="card-heading">Quick Actions</h2>
+          <div class="action-grid">
+            <button id="btn-toggle-a11y" type="button" class="btn btn-primary" aria-pressed="false">
+              <span aria-hidden="true">✦</span>
+              <span id="lbl-toggle-a11y">Enable Accessibility</span>
+            </button>
+            <button id="btn-read-page" type="button" class="btn btn-soft">
+              <span aria-hidden="true">🔊</span>
+              <span>Read Page Aloud</span>
+            </button>
+            <button id="btn-simplify-selection" type="button" class="btn">
+              <span aria-hidden="true">✨</span>
+              <span>Simplify Selected Text</span>
+            </button>
+            <button id="btn-summarize-page" type="button" class="btn">
+              <span aria-hidden="true">📝</span>
+              <span>Summarize Page</span>
+            </button>
+          </div>
+
+          <div class="inline-row">
+            <button id="btn-read-selection" type="button" class="btn btn-sm">
+              Read Selection
+            </button>
+            <button id="btn-explain-selection" type="button" class="btn btn-sm">
+              Explain Selection
+            </button>
+            <button id="btn-save-clip" type="button" class="btn btn-sm">
+              Save to Notes
+            </button>
+          </div>
+        </section>
+
+        <!-- Text-to-Speech Playback & Voice Controls -->
+        <section class="card" aria-labelledby="tts-heading">
+          <div class="card-header-row">
+            <h2 id="tts-heading" class="card-heading">Speech Controls</h2>
+            <span id="tts-state-label" class="mini-tag">Idle</span>
+          </div>
+
+          <div class="inline-row" role="toolbar" aria-label="Audio playback controls">
+            <button id="btn-tts-play" type="button" class="btn btn-sm btn-soft">▶ Play</button>
+            <button id="btn-tts-pause" type="button" class="btn btn-sm" disabled>⏸ Pause</button>
+            <button id="btn-tts-resume" type="button" class="btn btn-sm" disabled>⏯ Resume</button>
+            <button id="btn-tts-stop" type="button" class="btn btn-sm btn-danger" disabled>⏹ Stop</button>
+          </div>
+
+          <div class="controls-split">
+            <div class="field-group">
+              <label for="sel-voice-lang" class="field-label">Voice Language</label>
+              <select id="sel-voice-lang" name="voice-lang">
+                <option value="auto">Auto-detect Script</option>
+                <option value="en-US">English (US)</option>
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">Hindi (हिन्दी)</option>
+                <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+                <option value="ta-IN">Tamil (தமிழ்)</option>
+                <option value="bn-IN">Bengali (বাংলা)</option>
+              </select>
+            </div>
+            <div class="field-group field-compact">
+              <label for="sel-speech-speed" class="field-label">Speed</label>
+              <select id="sel-speech-speed" name="speech-speed">
+                <option value="0.8">0.8x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="voice-status-box" class="voice-status-box" aria-live="polite">
+            <div id="voice-selected-lang" class="voice-lang-line">Language: Auto-detect Script</div>
+            <div id="voice-availability-msg" class="voice-avail-line">Checking browser voices…</div>
+          </div>
+        </section>
+
+        <!-- AI Response Card (Simplify / Explain / Summarize) -->
+        <section id="ai-output-card" class="card hidden" aria-labelledby="ai-output-heading">
+          <div class="card-header-row">
+            <h2 id="ai-output-heading" class="card-heading">AI Text Assistant</h2>
+            <div class="inline-row">
+              <span id="ai-provider-tag" class="mini-tag">Ready</span>
+              <button id="btn-speak-ai" type="button" class="btn btn-xs btn-soft">🔊 Listen</button>
+              <button id="btn-copy-ai" type="button" class="btn btn-xs">Copy</button>
+            </div>
+          </div>
+          <div id="ai-output-body" class="ai-output-box" tabindex="0"></div>
+        </section>
+
+        <!-- 7. Braille Conversion & Inspector -->
+        <section class="card" aria-labelledby="braille-heading">
+          <div class="card-header-row">
+            <h2 id="braille-heading" class="card-heading">Braille Converter</h2>
+            <span id="braille-cell-count" class="mini-tag">0 cells</span>
+          </div>
+
+          <label for="inp-braille-source" class="sr-only">Text to convert to Braille</label>
+          <textarea
+            id="inp-braille-source"
+            name="braille-source"
+            rows="3"
+            placeholder="Selected text, page excerpt, or type text here to convert to Braille…"
+          ></textarea>
+
+          <div class="controls-split">
+            <div class="field-group">
+              <label for="sel-braille-table" class="sr-only">Braille standard</label>
+              <select id="sel-braille-table" name="braille-table"></select>
+            </div>
+            <button id="btn-convert-braille" type="button" class="btn btn-primary btn-shrink">
+              Convert to Braille
+            </button>
+          </div>
+
+          <div
+            id="braille-output-box"
+            class="braille-output-box"
+            aria-live="polite"
+            aria-label="Converted Braille output"
+          ></div>
+
+          <div id="braille-inspector" class="inspector-box hidden">
+            <div class="inspector-left">
+              <div id="inspector-dots-grid" class="dot-grid" aria-hidden="true"></div>
+              <div>
+                <strong id="inspector-char" class="inspector-char"></strong>
+                <div id="inspector-dots-desc" class="inspector-desc"></div>
+              </div>
+            </div>
+            <button id="btn-speak-dots" type="button" class="btn btn-xs btn-soft">Speak Dots</button>
+          </div>
+
+          <div class="inline-row">
+            <button id="btn-copy-braille" type="button" class="btn btn-sm">Copy Braille</button>
+            <button id="btn-download-brf" type="button" class="btn btn-sm">Download .brf</button>
+            <button id="btn-send-study" type="button" class="btn btn-sm btn-soft">
+              Open in Study Companion
+            </button>
+          </div>
+        </section>
+
+        <!-- 8. Quick Webpage Accessibility Settings -->
+        <section class="card" aria-labelledby="a11y-settings-heading">
+          <div class="card-header-row">
+            <h2 id="a11y-settings-heading" class="card-heading">Accessibility Settings</h2>
+            <button id="btn-open-options" type="button" class="btn btn-xs">Full Settings ⚙</button>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle-chip" for="chk-high-contrast">
+              <input id="chk-high-contrast" name="high-contrast" type="checkbox" />
+              <span>High Contrast</span>
+            </label>
+            <label class="toggle-chip" for="chk-reading-mode">
+              <input id="chk-reading-mode" name="reading-mode" type="checkbox" />
+              <span>Reading Mode</span>
+            </label>
+            <label class="toggle-chip" for="chk-text-spacing">
+              <input id="chk-text-spacing" name="text-spacing" type="checkbox" />
+              <span>Text Spacing</span>
+            </label>
+          </div>
+
+          <div class="field-group">
+            <div class="card-header-row">
+              <label for="rng-font-scale" class="field-label">Page Font Size</label>
+              <span id="lbl-font-scale" class="mini-tag">100%</span>
+            </div>
+            <input id="rng-font-scale" name="font-scale" type="range" min="100" max="160" step="10" value="100" />
+          </div>
+        </section>
+
+        <!-- 9. Open Main BrailleBridge AI Application -->
+        <footer class="footer-actions">
+          <button id="btn-open-main-app" type="button" class="btn btn-primary btn-full">
+            Open Main BrailleBridge AI Application ↗
+          </button>
+        </footer>
+      </main>
+    </div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

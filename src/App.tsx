@@ -35,6 +35,31 @@ import {
   restoreOneTimeSession,
 } from "./services/authService";
 import { AuthModal, AuthModalMode } from "./components/AuthModal";
+import { setPendingNoteLoad, setPendingTranslatorLoad } from "./services/appContextService";
+import { createAltKeyupSuppressor, getAltDigit, matchesAltKey } from "./utils/keyboardShortcuts";
+
+const VALID_PAGES: NavPage[] = [
+  "home",
+  "dashboard",
+  "translator",
+  "study",
+  "planner",
+  "games",
+  "notice",
+  "document",
+  "voice",
+  "about",
+];
+
+function decodeExtensionPayload(raw: string): { title?: string; text?: string; tableId?: string } | null {
+  try {
+    const json = decodeURIComponent(raw);
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const CVD_LABELS: Record<ColorVisionMode, string> = {
   standard: "Standard Palette",
@@ -44,7 +69,40 @@ const CVD_LABELS: Record<ColorVisionMode, string> = {
 };
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<NavPage>("home");
+  const [currentPage, setCurrentPage] = useState<NavPage>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requested = params.get("page") as NavPage | null;
+      const hash = window.location.hash || "";
+      if (hash.startsWith("#bb-import=")) {
+        const payload = decodeExtensionPayload(hash.slice("#bb-import=".length));
+        if (payload?.text) {
+          const cleanText = String(payload.text).slice(0, 25000);
+          if (requested === "translator") {
+            setPendingTranslatorLoad({
+              text: cleanText,
+              tableId: String(payload.tableId || "en-ueb-g1"),
+            });
+          } else {
+            const title = String(payload.title || "Webpage Clip").slice(0, 120);
+            setPendingNoteLoad({
+              id: `ext-${Date.now()}`,
+              title,
+              filename: `${title.replace(/[^\w.-]+/g, "_") || "webpage_clip"}.txt`,
+              content: cleanText,
+              wordCount: cleanText.trim() ? cleanText.trim().split(/\s+/).length : 0,
+            });
+          }
+        }
+      }
+      if (requested && VALID_PAGES.includes(requested)) {
+        return requested;
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return "home";
+  });
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("login");
@@ -74,7 +132,16 @@ export default function App() {
     }
   });
   const [speechSpeed, setSpeechSpeed] = useState<number>(1.0);
+  const [activeSpeechLang, setActiveSpeechLang] = useState<string>(() => getActiveLanguage());
   const [pageAnnouncement, setPageAnnouncement] = useState<string>("Loaded Home page");
+  const hasHydratedPrefsRef = React.useRef<boolean>(false);
+
+  // Clean up extension deep-link query/hash after initial load
+  useEffect(() => {
+    if (window.location.search.includes("page=") || window.location.hash.startsWith("#bb-import=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   // Restore persisted user preferences & one-time session on boot
   useEffect(() => {
@@ -95,9 +162,14 @@ export default function App() {
       if (custom?.detail?.mode) setAuthModalMode(custom.detail.mode);
       setIsAuthModalOpen(true);
     };
+    const onLangChange = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (custom?.detail) setActiveSpeechLang(custom.detail);
+    };
     window.addEventListener(AUTH_CHANGE_EVENT, onAuthChange);
     window.addEventListener("braillebridge-cvd-change", onCvdChange);
     window.addEventListener("braillebridge-open-auth", onOpenAuth);
+    window.addEventListener("braillebridge-language-change", onLangChange);
 
     fetchUserPreferencesFromCloud()
       .then((prefs) => {
@@ -113,15 +185,22 @@ export default function App() {
             setFontSizeScale(prefs.fontScale);
           }
           if (typeof prefs.speechSpeed === "number") setSpeechSpeed(prefs.speechSpeed);
-          if (prefs.preferredLanguage) setActiveLanguage(prefs.preferredLanguage);
+          if (prefs.preferredLanguage) {
+            setActiveLanguage(prefs.preferredLanguage);
+            setActiveSpeechLang(prefs.preferredLanguage);
+          }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        hasHydratedPrefsRef.current = true;
+      });
 
     return () => {
       window.removeEventListener(AUTH_CHANGE_EVENT, onAuthChange);
       window.removeEventListener("braillebridge-cvd-change", onCvdChange);
       window.removeEventListener("braillebridge-open-auth", onOpenAuth);
+      window.removeEventListener("braillebridge-language-change", onLangChange);
     };
   }, []);
 
@@ -144,14 +223,16 @@ export default function App() {
       // ignore
     }
 
+    if (!hasHydratedPrefsRef.current) return;
+
     saveUserPreferencesToCloud({
       isHighContrast,
       colorVisionMode,
       fontScale: fontSizeScale,
       speechSpeed,
-      preferredLanguage: getActiveLanguage(),
+      preferredLanguage: activeSpeechLang,
     }).catch(() => {});
-  }, [isHighContrast, colorVisionMode, fontSizeScale, speechSpeed]);
+  }, [isHighContrast, colorVisionMode, fontSizeScale, speechSpeed, activeSpeechLang]);
 
   const handleNavigate = (page: NavPage) => {
     stopSpeaking();
@@ -172,12 +253,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Keyboard shortcut listener for universal navigation & speech silence (Escape / Space outside controls)
+  const navigateRef = React.useRef(handleNavigate);
+  navigateRef.current = handleNavigate;
+
+  // Keyboard shortcut listener for universal navigation & speech silence (capture phase for reliability)
   useEffect(() => {
+    const altSuppressor = createAltKeyupSuppressor();
+    const digitPages: Record<number, NavPage> = {
+      1: "home",
+      2: "translator",
+      3: "study",
+      4: "planner",
+      5: "games",
+      6: "notice",
+      7: "about",
+      8: "voice",
+      9: "dashboard",
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         stopSpeaking();
-      } else if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        return;
+      }
+
+      if ((e.code === "Space" || e.key === " ") && !e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.repeat) {
           e.preventDefault();
           return;
@@ -191,8 +291,9 @@ export default function App() {
           Boolean(active?.closest?.("input, textarea, select, button, a, [role='button'], [role='tab'], [role='menuitem'], [data-perkins-active='true']")) ||
           ["button", "tab", "menuitem", "switch", "checkbox", "radio"].includes(role);
         const perkinsActive = Boolean(document.querySelector('[data-perkins-active="true"]'));
+        const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
 
-        if (!isInteractiveControl && !perkinsActive) {
+        if (!isInteractiveControl && !perkinsActive && !modalOpen) {
           e.preventDefault();
           const state = getPlaybackState();
           if (state === "speaking") {
@@ -203,40 +304,32 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("braillebridge-space-read"));
           }
         }
+        return;
       }
-      if (e.altKey) {
-        if (e.key === "1") {
-          e.preventDefault();
-          handleNavigate("home");
-        } else if (e.key === "2") {
-          e.preventDefault();
-          handleNavigate("translator");
-        } else if (e.key === "3") {
-          e.preventDefault();
-          handleNavigate("study");
-        } else if (e.key === "4") {
-          e.preventDefault();
-          handleNavigate("planner");
-        } else if (e.key === "5") {
-          e.preventDefault();
-          handleNavigate("games");
-        } else if (e.key === "6") {
-          e.preventDefault();
-          handleNavigate("notice");
-        } else if (e.key === "7") {
-          e.preventDefault();
-          handleNavigate("about");
-        } else if (e.key === "8") {
-          e.preventDefault();
-          handleNavigate("voice");
-        } else if (e.key === "9" || e.key === "d" || e.key === "D") {
-          e.preventDefault();
-          handleNavigate("dashboard");
-        }
+
+      const digit = getAltDigit(e);
+      if (digit && digitPages[digit]) {
+        e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        navigateRef.current(digitPages[digit]);
+        return;
+      }
+
+      if (matchesAltKey(e, "d")) {
+        e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        navigateRef.current("dashboard");
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", altSuppressor.handleKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", altSuppressor.handleKeyUp, true);
+    };
   }, []);
 
   return (

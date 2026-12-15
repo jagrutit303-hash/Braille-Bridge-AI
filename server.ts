@@ -17,7 +17,27 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json({ limit: "25mb" }));
 
+// CORS support for Chrome Extension & local development requests
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (
+    origin &&
+    (origin.startsWith("chrome-extension://") ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
+  ) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 // Initialize Google GenAI client if GEMINI_API_KEY is available
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 let ai: GoogleGenAI | null = null;
 if (process.env.GEMINI_API_KEY) {
   try {
@@ -286,12 +306,12 @@ function localizeAsciiTerms(text: string, shortLang: string): string {
 async function translateTextContent(
   text: string,
   targetLang: string,
-  sourceLang = "en"
+  sourceLang = "auto"
 ): Promise<string> {
   const clean = (text || "").trim();
   if (!clean) return clean;
   const targetShort = (targetLang || "en").split("-")[0].toLowerCase();
-  const sourceShort = (sourceLang || "en").split("-")[0].toLowerCase();
+  const sourceShort = (sourceLang || "auto").split("-")[0].toLowerCase();
   if (targetShort === sourceShort || !["hi", "kn", "ta", "bn", "en"].includes(targetShort)) {
     return clean;
   }
@@ -390,7 +410,7 @@ const STOP_WORDS = new Set([
 function extractSearchTerms(query: string): { phrase: string; terms: string[] } {
   const cleaned = query
     .toLowerCase()
-    .replace(/[^\w\s+#.-]/g, " ")
+    .replace(/[^\p{L}\p{N}\p{M}\s+#.-]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   const tokens = cleaned.split(/\s+/).filter((t) => t && !STOP_WORDS.has(t));
@@ -512,9 +532,9 @@ function ruleBasedQuizGenerator(context: string): Array<{
   }
 
   const sentences = context
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<=[.!?।॥])\s+|\n+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 40 && s.length < 160);
+    .filter((s) => s.length > 40 && s.length < 180);
 
   const quizzes = [];
   for (let i = 0; i < Math.min(3, sentences.length); i++) {
@@ -554,6 +574,233 @@ function ruleBasedQuizGenerator(context: string): Array<{
 // API Endpoints
 // ---------------------------------------------------------------------------
 
+async function runAiWithRuleFallback(
+  systemPrompt: string,
+  userPrompt: string,
+  fallbackFn: () => string,
+  maxTokens = 380
+): Promise<{ text: string; isAiGenerated: boolean; provider: string }> {
+  if (HUGGINGFACE_API_KEY && !hfInferenceForbidden) {
+    try {
+      const hfReply = await callHuggingFaceChat(
+        [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        maxTokens
+      );
+      if (hfReply && hfReply.trim().length > 10) {
+        return { text: hfReply.trim(), isAiGenerated: true, provider: "huggingface" };
+      }
+    } catch (hfErr: any) {
+      console.warn("Hugging Face extension fallback:", hfErr?.message);
+    }
+  }
+
+  if (ai) {
+    try {
+      const response = await ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: `${systemPrompt}\n\n${userPrompt}`,
+      });
+      if (response.text && response.text.trim()) {
+        return { text: response.text.trim(), isAiGenerated: true, provider: "gemini" };
+      }
+    } catch (geminiErr: any) {
+      console.warn("Gemini extension fallback:", geminiErr?.message);
+    }
+  }
+
+  return { text: fallbackFn(), isAiGenerated: false, provider: "local-rule-based" };
+}
+
+function ruleBasedSimplifyText(rawText: string): string {
+  const replacements: Array<[RegExp, string]> = [
+    [/\butilize\b/gi, "use"],
+    [/\bfacilitate\b/gi, "help"],
+    [/\bsubsequently\b/gi, "next"],
+    [/\bconsequently\b/gi, "so"],
+    [/\bnevertheless\b/gi, "still"],
+    [/\bapproximately\b/gi, "about"],
+    [/\bdemonstrate\b/gi, "show"],
+    [/\bin order to\b/gi, "to"],
+    [/\bprior to\b/gi, "before"],
+    [/\bcommence\b/gi, "start"],
+    [/\bterminate\b/gi, "end"],
+  ];
+
+  let simplified = rawText.replace(/\s+/g, " ").trim();
+  for (const [pattern, replacement] of replacements) {
+    simplified = simplified.replace(pattern, replacement);
+  }
+
+  const units = simplified
+    .split(/(?<=[.!?।॥])\s+|;\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (units.length <= 1 && simplified.length > 140) {
+    const clauses = simplified
+      .split(/,\s+(?=(?:and|but|which|because|while|although|so)\b)/i)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    return clauses.map((c) => `• ${c.charAt(0).toUpperCase() + c.slice(1)}`).join("\n");
+  }
+
+  return units.slice(0, 6).map((u) => `• ${u}`).join("\n");
+}
+
+function ruleBasedSummarizePage(rawText: string, title = ""): { summary: string; bullets: string[] } {
+  const units = splitContextUnits(rawText);
+  if (units.length === 0) {
+    const trimmed = rawText.trim().slice(0, 400);
+    return {
+      summary: trimmed || "No readable page content found to summarize.",
+      bullets: trimmed ? [trimmed] : [],
+    };
+  }
+
+  const freq = new Map<string, number>();
+  for (const unit of units) {
+    const words = unit.toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+    for (const w of words) {
+      freq.set(w, (freq.get(w) || 0) + 1);
+    }
+  }
+
+  const titleTerms = (title || "").toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+  const scored = units.map((unit, idx) => {
+    const words = unit.toLowerCase().match(/[a-z0-9\u0900-\u0DFF]{3,}/g) || [];
+    let score = idx === 0 ? 4 : idx < 3 ? 2 : 0;
+    for (const w of words) score += Math.min(3, freq.get(w) || 0);
+    for (const tw of titleTerms) if (unit.toLowerCase().includes(tw)) score += 3;
+    if (unit.length >= 40 && unit.length <= 220) score += 2;
+    return { unit, score, idx };
+  });
+
+  const top = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.min(5, Math.max(3, Math.ceil(units.length * 0.2))))
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.unit);
+
+  return {
+    summary: top.map((b) => `• ${b}`).join("\n"),
+    bullets: top,
+  };
+}
+
+// Health check for Chrome extension & diagnostics
+app.get("/api/health", (_req, res) => {
+  return res.json({
+    ok: true,
+    service: "braillebridge-ai",
+    aiConfigured: Boolean((HUGGINGFACE_API_KEY && !hfInferenceForbidden) || ai),
+    supabaseConnected: Boolean(supabase),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+const TARGET_LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi (हिन्दी, Devanagari script)",
+  kn: "Kannada (ಕನ್ನಡ script)",
+  ta: "Tamil (தமிழ் script)",
+  bn: "Bengali (বাংলা script)",
+};
+
+function detectScriptShortCode(text: string): string | null {
+  if (/[\u0C80-\u0CFF]/.test(text)) return "kn";
+  if (/[\u0900-\u097F]/.test(text)) return "hi";
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta";
+  if (/[\u0980-\u09FF]/.test(text)) return "bn";
+  return null;
+}
+
+async function ensureResponseLanguage(text: string, reqLang: string): Promise<string> {
+  if (!text) return text;
+  const detected = detectScriptShortCode(text);
+  if (reqLang !== "en" && ["hi", "kn", "ta", "bn"].includes(reqLang)) {
+    if (detected !== reqLang) {
+      return await translateTextContent(text, reqLang, detected || "en");
+    }
+    return text;
+  }
+  if (reqLang === "en" && detected !== null) {
+    return await translateTextContent(text, "en", detected);
+  }
+  return text;
+}
+
+// Simplify selected webpage text into clear, screen-reader friendly language
+app.post("/api/extension/simplify", async (req, res) => {
+  try {
+    const { text, targetLanguage } = req.body;
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Missing text to simplify" });
+    }
+
+    const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const langInstruction = TARGET_LANGUAGE_NAMES[reqLang] || "English";
+    const cleaned = text.trim().slice(0, 5000);
+    const result = await runAiWithRuleFallback(
+      `You rewrite complex webpage text into clear, simple, short sentences for low-vision and screen-reader users. Write your entire response in ${langInstruction}.`,
+      `Rewrite the text below in ${langInstruction} using plain, easy-to-understand language and short sentences or bullet points. Preserve the original meaning and do not switch languages.\n\nText:\n${cleaned}`,
+      () => ruleBasedSimplifyText(cleaned),
+      380
+    );
+
+    const output = await ensureResponseLanguage(result.text, reqLang);
+
+    return res.json({
+      simplified: output,
+      isAiGenerated: result.isAiGenerated,
+      provider: result.provider,
+      language: targetLanguage || "en-US",
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to simplify text" });
+  }
+});
+
+// Summarize webpage text concisely for screen-reader & Braille reading
+app.post("/api/extension/summarize", async (req, res) => {
+  try {
+    const { text, title, targetLanguage } = req.body;
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Missing webpage text to summarize" });
+    }
+
+    const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const langInstruction = TARGET_LANGUAGE_NAMES[reqLang] || "English";
+    const cleaned = text.trim().slice(0, 9000);
+    const originalWords = cleaned.split(/\s+/).filter(Boolean).length;
+    const localSummary = ruleBasedSummarizePage(cleaned, title || "");
+
+    const result = await runAiWithRuleFallback(
+      `You create concise, factual, screen-reader friendly summaries of webpages for blind and low-vision users. Write your entire summary in ${langInstruction}.`,
+      `Summarize the webpage${title ? ` ("${title}")` : ""} in ${langInstruction} into 3 to 5 clear bullet points using plain language without markdown tables. Preserve the original meaning.\n\nContent:\n${cleaned}`,
+      () => localSummary.summary,
+      420
+    );
+
+    const output = await ensureResponseLanguage(result.text, reqLang);
+
+    const summaryWords = output.split(/\s+/).filter(Boolean).length;
+    return res.json({
+      summary: output,
+      bullets: output.split("\n").map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean),
+      originalWords,
+      summaryWords,
+      isAiGenerated: result.isAiGenerated,
+      provider: result.provider,
+      language: targetLanguage || "en-US",
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to summarize page" });
+  }
+});
+
 // 1. Explain difficult concept (with optional targetLanguage translation)
 app.post("/api/study/explain", async (req, res) => {
   try {
@@ -563,8 +810,10 @@ app.post("/api/study/explain", async (req, res) => {
     }
 
     const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const conceptScript = detectScriptShortCode(concept);
+    const contextScript = detectScriptShortCode(context || "");
     const searchableConcept =
-      reqLang !== "en" && /[^\x00-\x7F]/.test(concept)
+      reqLang !== "en" && /[^\x00-\x7F]/.test(concept) && (!contextScript || contextScript === "en" || contextScript !== conceptScript)
         ? await translateTextContent(concept, "en", reqLang)
         : concept;
 
@@ -606,7 +855,7 @@ Instructions:
     if (!finalExplanation && ai) {
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: GEMINI_MODEL,
           contents: explainPrompt,
         });
 
@@ -625,10 +874,8 @@ Instructions:
       finalExplanation = ruleBasedConceptExplanation(searchableConcept, context || "");
     }
 
-    // 4. Translate into user's active voice language if non-English
-    if (reqLang !== "en" && ["hi", "kn", "ta", "bn"].includes(reqLang)) {
-      finalExplanation = await translateTextContent(finalExplanation, reqLang, "en");
-    }
+    // 4. Translate into user's active voice language if needed
+    finalExplanation = await ensureResponseLanguage(finalExplanation, reqLang);
 
     return res.json({
       explanation: finalExplanation,
@@ -650,8 +897,10 @@ app.post("/api/study/ask", async (req, res) => {
     }
 
     const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const questionScript = detectScriptShortCode(question);
+    const contextScript = detectScriptShortCode(context || "");
     const searchableQuestion =
-      reqLang !== "en" && /[^\x00-\x7F]/.test(question)
+      reqLang !== "en" && /[^\x00-\x7F]/.test(question) && (!contextScript || contextScript === "en" || contextScript !== questionScript)
         ? await translateTextContent(question, "en", reqLang)
         : question;
 
@@ -694,7 +943,7 @@ Instructions:
     if (!resultPayload && ai && context && context.trim().length > 10) {
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: GEMINI_MODEL,
           contents: askPrompt,
         });
 
@@ -716,9 +965,7 @@ Instructions:
       resultPayload = { ...fallback, isAiGenerated: false, provider: "local-rule-based" };
     }
 
-    if (reqLang !== "en" && ["hi", "kn", "ta", "bn"].includes(reqLang)) {
-      resultPayload.answer = await translateTextContent(resultPayload.answer, reqLang, "en");
-    }
+    resultPayload.answer = await ensureResponseLanguage(resultPayload.answer, reqLang);
 
     return res.json(resultPayload);
   } catch (err: any) {
@@ -729,9 +976,11 @@ Instructions:
 // 3. Generate practice quiz
 app.post("/api/study/quiz", async (req, res) => {
   try {
-    const { context } = req.body;
+    const { context, targetLanguage } = req.body;
+    const reqLang = (targetLanguage || "en").split("-")[0].toLowerCase();
+    const langInstruction = TARGET_LANGUAGE_NAMES[reqLang] || "English";
 
-    const quizPrompt = `Generate a 3-question multiple-choice practice quiz based STRICTLY on this study material:
+    const quizPrompt = `Generate a 3-question multiple-choice practice quiz in ${langInstruction} based STRICTLY on this study material:
 ---
 ${(context || "").slice(0, 6000)}
 ---
@@ -746,8 +995,24 @@ Format strictly as JSON with this schema:
 ]
 Return ONLY raw JSON, no code fences.`;
 
+    const localizeQuizItems = async (items: Array<any>) => {
+      if (reqLang === "en" || !["hi", "kn", "ta", "bn"].includes(reqLang)) return items;
+      return Promise.all(
+        items.map(async (q) => ({
+          ...q,
+          question: await ensureResponseLanguage(String(q.question || ""), reqLang),
+          options: await Promise.all(
+            (Array.isArray(q.options) ? q.options : []).map((o: any) =>
+              ensureResponseLanguage(String(o || ""), reqLang)
+            )
+          ),
+          explanation: await ensureResponseLanguage(String(q.explanation || ""), reqLang),
+        }))
+      );
+    };
+
     // 1. Try Hugging Face first
-    if (HUGGINGFACE_API_KEY && context && context.trim().length > 100) {
+    if (HUGGINGFACE_API_KEY && !hfInferenceForbidden && context && context.trim().length > 100) {
       try {
         const parsed = await callHuggingFaceJson<Array<any>>([
           { role: "system", content: "You output only valid JSON arrays." },
@@ -755,7 +1020,7 @@ Return ONLY raw JSON, no code fences.`;
         ], 600);
 
         if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].question && Array.isArray(parsed[0].options)) {
-          return res.json({ quiz: parsed, isAiGenerated: true, provider: "huggingface" });
+          return res.json({ quiz: await localizeQuizItems(parsed), isAiGenerated: true, provider: "huggingface" });
         }
       } catch (hfErr: any) {
         console.warn("Hugging Face quiz error, falling back:", hfErr?.message);
@@ -766,7 +1031,7 @@ Return ONLY raw JSON, no code fences.`;
     if (ai && context && context.trim().length > 100) {
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: GEMINI_MODEL,
           contents: quizPrompt,
           config: {
             responseMimeType: "application/json",
@@ -776,7 +1041,7 @@ Return ONLY raw JSON, no code fences.`;
         if (response.text) {
           const parsed = JSON.parse(response.text.trim());
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return res.json({ quiz: parsed, isAiGenerated: true, provider: "gemini" });
+            return res.json({ quiz: await localizeQuizItems(parsed), isAiGenerated: true, provider: "gemini" });
           }
         }
       } catch (geminiErr: any) {
@@ -784,7 +1049,7 @@ Return ONLY raw JSON, no code fences.`;
       }
     }
 
-    const quiz = ruleBasedQuizGenerator(context || "");
+    const quiz = await localizeQuizItems(ruleBasedQuizGenerator(context || ""));
     return res.json({ quiz, isAiGenerated: false, provider: "local-rule-based" });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Internal server error" });
@@ -841,7 +1106,7 @@ Format strictly as JSON:
 Return ONLY raw JSON, no code fences.`;
 
     // 1. Try Hugging Face first
-    if (HUGGINGFACE_API_KEY) {
+    if (HUGGINGFACE_API_KEY && !hfInferenceForbidden) {
       try {
         const parsed = await callHuggingFaceJson<any>([
           { role: "system", content: "You output only valid raw JSON." },
@@ -860,7 +1125,7 @@ Return ONLY raw JSON, no code fences.`;
     if (ai) {
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: GEMINI_MODEL,
           contents: noticePrompt,
           config: {
             responseMimeType: "application/json",
@@ -989,7 +1254,7 @@ Instructions:
 Return ONLY raw JSON, no markdown.`;
 
     // 1. Try Hugging Face first
-    if (HUGGINGFACE_API_KEY) {
+    if (HUGGINGFACE_API_KEY && !hfInferenceForbidden) {
       try {
         const plan = await callHuggingFaceJson<any>([
           { role: "system", content: "You output only valid JSON matching the schema." },
@@ -1008,7 +1273,7 @@ Return ONLY raw JSON, no markdown.`;
     if (ai) {
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: GEMINI_MODEL,
           contents: systemPrompt,
           config: {
             responseMimeType: "application/json",
@@ -1049,9 +1314,9 @@ app.get("/api/tts", async (req, res) => {
     let textToSpeak = text.trim();
 
     // Auto-translate English text into the requested Indic language so fallback TTS never spells out ASCII characters
-    if (shortLang !== "en" && /[a-zA-Z]{2,}/.test(textToSpeak)) {
+    if (shortLang !== "en" && detectScriptShortCode(textToSpeak) !== shortLang && /[a-zA-Z]{2,}/.test(textToSpeak)) {
       try {
-        const translated = await translateTextContent(textToSpeak, shortLang, "en");
+        const translated = await translateTextContent(textToSpeak, shortLang, "auto");
         if (translated && translated.trim()) {
           textToSpeak = translated.trim();
         }
@@ -1061,7 +1326,9 @@ app.get("/api/tts", async (req, res) => {
     }
 
     const localized = localizeAsciiTerms(textToSpeak, shortLang);
-    const cleanText = localized.slice(0, 200).trim();
+    const sliced = localized.slice(0, 200).trim();
+    const lastSpace = localized.length > 200 ? sliced.lastIndexOf(" ") : -1;
+    const cleanText = (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim();
     const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(
       shortLang
     )}&client=tw-ob&q=${encodeURIComponent(cleanText)}`;
@@ -1115,16 +1382,60 @@ app.post("/api/documents/extract", async (req, res) => {
     });
     const pdf = await loadingTask.promise;
     const pages: string[] = [];
+    let corruptedCount = 0;
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const tc = await page.getTextContent();
-      let pageText = "";
-      for (const item of tc.items as any[]) {
-        if (item.str) {
-          pageText += item.str + (item.hasEOL ? "\n" : " ");
+      const runs = (tc.items as any[])
+        .filter((item) => item && typeof item.str === "string" && item.str.length > 0)
+        .map((item) => {
+          const t = Array.isArray(item.transform) ? item.transform : [12, 0, 0, 12, 0, 0];
+          return {
+            str: item.str as string,
+            x: Number(t[4] || 0),
+            y: Number(t[5] || 0),
+            width: Number(item.width || 0),
+            fontSize: Math.max(8, Math.abs(t[3] || item.height || 12)),
+          };
+        });
+      runs.sort((a, b) => {
+        const tol = Math.max(3, Math.min(a.fontSize, b.fontSize) * 0.45);
+        return Math.abs(a.y - b.y) > tol ? b.y - a.y : a.x - b.x;
+      });
+      const lines: Array<{ y: number; fontSize: number; items: typeof runs }> = [];
+      for (const run of runs) {
+        const last = lines[lines.length - 1];
+        const tol = last ? Math.max(3, Math.min(last.fontSize, run.fontSize) * 0.45) : 4;
+        if (last && Math.abs(run.y - last.y) <= tol) {
+          last.items.push(run);
+        } else {
+          lines.push({ y: run.y, fontSize: run.fontSize, items: [run] });
         }
       }
-      pages.push(pageText.trim());
+      const lineStrings: string[] = [];
+      for (const line of lines) {
+        line.items.sort((a, b) => a.x - b.x);
+        let lineText = "";
+        let prev: (typeof runs)[number] | null = null;
+        for (const run of line.items) {
+          if (prev) {
+            const estW = prev.width > 0 ? prev.width : prev.str.length * prev.fontSize * 0.45;
+            const gap = run.x - (prev.x + estW);
+            const thresh = Math.max(1.5, Math.min(prev.fontSize, run.fontSize) * 0.16);
+            if (!/\s$/.test(lineText) && !/^\s/.test(run.str) && gap > thresh) {
+              lineText += " ";
+            }
+          }
+          lineText += run.str;
+          prev = run;
+        }
+        corruptedCount += (lineText.match(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu) || []).length;
+        const cleaned = lineText.replace(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu, "").replace(/[ \t]{2,}/g, " ").trim();
+        if (cleaned) lineStrings.push(cleaned);
+      }
+      if (lineStrings.length > 0) {
+        pages.push(lineStrings.join("\n"));
+      }
     }
     const fullText = pages.filter(Boolean).join("\n\n").trim();
     return res.json({
@@ -1133,6 +1444,7 @@ app.post("/api/documents/extract", async (req, res) => {
       pageCount: pdf.numPages,
       wordCount: fullText ? fullText.split(/\s+/).length : 0,
       charCount: fullText.length,
+      corruptedCount,
       method: "Backend PDF parser",
       filename: filename || "document.pdf",
     });
@@ -1182,7 +1494,7 @@ const WEBSITE_KNOWLEDGE_BASE = [
   {
     page: "translator",
     pageName: "Braille Translator",
-    keywords: ["translate", "translation", "ueb", "bharati", "perkins", "brf", "emboss", "convert to braille", "kannada braille", "hindi braille", "tamil braille", "bengali braille"],
+    keywords: ["translator", "braille translator", "translate", "translation", "ueb", "bharati", "perkins", "brf", "emboss", "convert to braille", "kannada braille", "hindi braille", "tamil braille", "bengali braille"],
     guidance:
       "Open the Braille Translator (Alt+2) to convert English (UEB Grade 1 & 2) or Indian Bharati Braille (Hindi, Kannada, Tamil, Bengali). You can voice-type in your language, inspect any 6-dot cell interactively, use the 6-key Perkins simulator (keys S, D, F and J, K, L), hear dot numbers spoken aloud, or download a .BRF file for Braille embossers.",
   },
@@ -1203,9 +1515,16 @@ const WEBSITE_KNOWLEDGE_BASE = [
   {
     page: "notice",
     pageName: "Notice Assistant",
-    keywords: ["notice", "circular", "scholarship", "exam", "deadline", "form", "eligibility", "certificate", "documents required"],
+    keywords: ["notice", "notices", "circular", "circulars", "scholarship", "exam", "deadline", "form", "eligibility", "certificate", "documents required"],
     guidance:
       "Open Notice Assistant (Alt+6) to upload college circulars, exam schedules, or scholarship forms (PDF, text, image, or pasted text). It extracts deadlines, eligibility rules, required documents, actionable next steps, reads a Full Audio Briefing, and creates offline .ICS calendar reminders.",
+  },
+  {
+    page: "voice",
+    pageName: "Multilingual Voice Assistant",
+    keywords: ["voice", "voice assistant", "voice agent", "microphone", "speak", "dictate", "alt+v"],
+    guidance:
+      "Open the Multilingual Voice Assistant (Alt+8) or press Alt+V anywhere to dictate commands, switch between English, Hindi, Kannada, Tamil, and Bengali voices, control speech speed, or ask grounded questions about your uploaded notes.",
   },
   {
     page: "about",
@@ -1325,11 +1644,57 @@ app.post("/api/agent/answer", async (req, res) => {
 // Supabase Backend Endpoints (Cloud Sync & Resilient Local Fallback)
 // ---------------------------------------------------------------------------
 
-// 1. Supabase Status Check
+// 1. Supabase Status Check (bounded timeout so unreachable DNS never stalls responses)
+let supabaseNetworkDownUntil = 0;
+
+function isSupabaseCircuitOpen(): boolean {
+  return Date.now() < supabaseNetworkDownUntil;
+}
+
+function noteSupabaseNetworkError(errMsg?: string) {
+  if (!errMsg || /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|timeout|network/i.test(errMsg)) {
+    supabaseNetworkDownUntil = Date.now() + 60_000;
+  }
+}
+
+async function runSupabaseOp<T>(fn: () => Promise<T> | PromiseLike<T>, timeoutMs = 1200): Promise<T | null> {
+  if (!supabase || isSupabaseCircuitOpen()) return null;
+  const res: any = await withSupabaseTimeout(fn, timeoutMs);
+  if (!res) {
+    noteSupabaseNetworkError("timeout");
+    return null;
+  }
+  if (res?.error && /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(res.error.message || "")) {
+    noteSupabaseNetworkError(res.error.message);
+  }
+  return res as T;
+}
+
 app.get("/api/supabase/status", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase.from("study_plans").select("id").limit(1);
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("study_plans").select("id").limit(1)
+      );
+      if (!supRes) {
+        return res.json({
+          connected: false,
+          source: "backend",
+          url: SUPABASE_URL,
+          tablesInitialized: false,
+          message: "Operating in local durable mode (cloud standby).",
+        });
+      }
+      const { error } = supRes;
+      if (error && isSupabaseCircuitOpen()) {
+        return res.json({
+          connected: false,
+          source: "backend",
+          url: SUPABASE_URL,
+          tablesInitialized: false,
+          message: "Operating in local durable mode (cloud unreachable).",
+        });
+      }
       const isTableMissing = error && (error.code === "42P01" || error.message?.includes("schema cache") || error.message?.includes("relation"));
       return res.json({
         connected: !error || isTableMissing,
@@ -1341,30 +1706,33 @@ app.get("/api/supabase/status", async (_req, res) => {
           : (error ? "Connected to cloud storage in resilient mode." : "Cloud database connected and synchronized."),
       });
     } catch (err: any) {
+      noteSupabaseNetworkError(err?.message);
       return res.json({
         connected: false,
         source: "backend",
         url: SUPABASE_URL,
-        message: `Supabase ping error: ${err?.message}`,
+        message: "Operating in local durable mode.",
       });
     }
   }
 
   return res.json({
     connected: false,
-    source: "local_memory",
-    message: "Operating in local resilient mode (no SUPABASE_URL configured)",
+    source: supabase ? "backend" : "local_memory",
+    message: supabase
+      ? "Operating in local durable mode (cloud standby)."
+      : "Operating in local resilient mode (no SUPABASE_URL configured)",
   });
 });
 
 // 2. Study Plans & Timetable (CRUD)
 app.get("/api/supabase/study-plans", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("study_plans")
-        .select("*")
-        .order("date", { ascending: true });
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("study_plans").select("*").order("date", { ascending: true })
+      );
+      const { data, error } = supRes || { data: null, error: null };
 
       if (!error && data) {
         const mapped = data.map((row: any) => ({
@@ -1459,13 +1827,12 @@ app.delete("/api/supabase/study-plans/:id", async (req, res) => {
 
 // 3. Game Progress & Streaks
 app.get("/api/supabase/game-progress", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("game_progress")
-        .select("*")
-        .limit(1)
-        .maybeSingle();
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("game_progress").select("*").limit(1).maybeSingle()
+      );
+      const { data, error } = supRes || { data: null, error: null };
 
       if (!error && data) {
         return res.json({
@@ -1553,12 +1920,12 @@ app.post("/api/progress/reset", async (_req, res) => {
 
 // 4. Study Notes
 app.get("/api/supabase/notes", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("study_notes")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("study_notes").select("*").order("created_at", { ascending: false })
+      );
+      const { data, error } = supRes || { data: null, error: null };
 
       if (!error && data) {
         const notes = data.map((n: any) => ({
@@ -1645,12 +2012,12 @@ app.delete("/api/supabase/notes/:id", async (req, res) => {
 
 // 5. College Notices
 app.get("/api/supabase/notices", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("college_notices")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("college_notices").select("*").order("created_at", { ascending: false })
+      );
+      const { data, error } = supRes || { data: null, error: null };
 
       if (!error && data) {
         const notices = data.map((cn: any) => ({
@@ -1739,13 +2106,12 @@ app.delete("/api/supabase/notices/:id", async (req, res) => {
 const VALID_CVD_MODES = new Set(["standard", "deuteranopia", "tritanopia", "monochrome"]);
 
 app.get("/api/supabase/preferences", async (_req, res) => {
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("user_preferences")
-        .select("*")
-        .limit(1)
-        .maybeSingle();
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("user_preferences").select("*").limit(1).maybeSingle()
+      );
+      const { data, error } = supRes || { data: null, error: null };
 
       if (!error && data) {
         return res.json({
@@ -2316,13 +2682,12 @@ app.post(["/api/student/name", "/api/auth/name"], (req, res) => {
 app.get("/api/vault/bookmarks", async (req, res) => {
   const user = await resolveUserFromRequestAsync(req);
   const ownerKey = user ? user.id : "guest_user";
-  if (supabase) {
+  if (supabase && !isSupabaseCircuitOpen()) {
     try {
-      const { data, error } = await supabase
-        .from("script_vault_bookmarks")
-        .select("items")
-        .eq("user_id", ownerKey)
-        .maybeSingle();
+      const supRes: any = await runSupabaseOp(() =>
+        supabase!.from("script_vault_bookmarks").select("items").eq("user_id", ownerKey).maybeSingle()
+      );
+      const { data, error } = supRes || { data: null, error: null };
       if (!error && Array.isArray(data?.items)) {
         inMemoryStore.scriptVaultBookmarks[ownerKey] = data.items;
         return res.json({ items: data.items, ownerKey, isCloud: true });

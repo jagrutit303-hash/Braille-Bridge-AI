@@ -25,6 +25,7 @@ import {
   checkSchedulingConflicts,
   loadLocalStudyPlan,
   deleteLocalStudyItem,
+  formatLocalDate,
 } from "./calendarService";
 import { translate, ScriptVaultKey } from "./brailleService";
 import { loadGameProgress } from "./gamesService";
@@ -717,8 +718,8 @@ export function localRuleBasedPlanner(
     tomorrow.setDate(today.getDate() + 1);
 
     const targetDate = lower.includes("today")
-      ? today.toISOString().split("T")[0]
-      : tomorrow.toISOString().split("T")[0];
+      ? formatLocalDate(today)
+      : formatLocalDate(tomorrow);
 
     const timeStr = lower.includes("5 pm") || lower.includes("17")
       ? "17:00"
@@ -952,10 +953,10 @@ async function queryBackendAgentAnswer(
   if (activeDoc?.text) {
     const tokens = query
       .toLowerCase()
-      .replace(/[^\w\s]/g, " ")
+      .replace(/[^\p{L}\p{N}\p{M}\s]/gu, " ")
       .split(/\s+/)
       .filter((t) => t.length >= 2 && !["what", "is", "are", "the", "about", "explain", "define", "from", "notes", "document"].includes(t));
-    const lines = activeDoc.text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim().length > 10);
+    const lines = activeDoc.text.split(/(?<=[.!?।॥])\s+|\n+/).filter((s) => s.trim().length > 10);
     const matched = lines.filter((l) => tokens.some((t) => l.toLowerCase().includes(t)));
     if (matched.length > 0) {
       return {
@@ -1137,16 +1138,24 @@ export async function executeAgentStep(
       const existing = loadLocalStudyPlan();
       const newStart = new Date(`${step.parameters.date}T${step.parameters.time}:00`);
       const newEnd = new Date(newStart.getTime() + (step.parameters.durationMinutes || 60) * 60000);
-      const conflicts = checkSchedulingConflicts(
-        newStart,
-        newEnd,
-        existing.map((e) => ({
-          id: e.id,
-          title: e.title,
-          start: `${e.date}T${e.time}:00`,
-          end: `${e.date}T${e.time}:00`,
-        }))
-      );
+      const validEvents = existing
+        .filter((e) => !e.completed && e.date && e.time)
+        .map((e) => {
+          const evStart = new Date(`${e.date}T${e.time}:00`);
+          if (isNaN(evStart.getTime())) return null;
+          const evEnd = new Date(evStart.getTime() + (e.durationMinutes || 60) * 60000);
+          return {
+            id: e.id,
+            title: e.title,
+            start: evStart.toISOString(),
+            end: evEnd.toISOString(),
+          };
+        })
+        .filter((ev): ev is NonNullable<typeof ev> => ev !== null);
+
+      const conflicts = isNaN(newStart.getTime())
+        ? []
+        : checkSchedulingConflicts(newStart, newEnd, validEvents);
 
       if (conflicts.length > 0) {
         return {
@@ -1225,7 +1234,7 @@ export async function executeAgentStep(
     }
 
     case "read_today_schedule": {
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = formatLocalDate(new Date());
       const allItems = loadLocalStudyPlan();
       const todayItems = allItems.filter((i) => i.date === todayStr);
       if (todayItems.length === 0) {
@@ -1246,7 +1255,7 @@ export async function executeAgentStep(
 
     case "translate_text": {
       const inputText = String(step.parameters.text || "").trim();
-      const langPrimary = activeLang.split("-")[0].toLowerCase();
+      const langPrimary = String(step.parameters.language || activeLang).split("-")[0].toLowerCase();
       const tableMap: Record<string, string> = {
         hi: "hi-in-g1",
         kn: "kn-in-g1",

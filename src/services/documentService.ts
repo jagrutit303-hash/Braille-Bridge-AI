@@ -173,12 +173,150 @@ export async function extractDocumentFile(
 }
 
 /**
- * Heuristic score to pick the clearest OCR pass (prefers readable alphanumeric words over noise)
+ * Heuristic score to pick the clearest OCR pass (prefers readable alphanumeric/Indic words over noise)
  */
 export function scoreOcrCandidate(text: string): number {
   const words = (text || "").match(/[A-Za-z0-9\u0900-\u0DFF]{2,}/g) || [];
-  const junk = (text || "").match(/[~`|\\^_{}]/g) || [];
-  return words.length * 4 - junk.length;
+  const junk = (text || "").match(/[~`|\\^_{}\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu) || [];
+  return words.length * 4 - junk.length * 2;
+}
+
+/**
+ * Strip unmapped Private Use Area (PUA) tofu glyphs and normalize line spacing
+ */
+export function sanitizeExtractedText(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu, "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]{2,}/g, " ").trim())
+    .filter((line, idx, arr) => line.length > 0 || (idx > 0 && idx < arr.length - 1 && arr[idx - 1].length > 0))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function analyzePdfTextQuality(rawText: string): {
+  isCorrupted: boolean;
+  corruptedCount: number;
+  validChars: number;
+} {
+  const corruptedCount = (rawText.match(/[\uE000-\uF8FF\uFFFD\u{F0000}-\u{10FFFF}]/gu) || []).length;
+  const validChars = (rawText.match(/[A-Za-z0-9\u0900-\u0DFF]/g) || []).length;
+  const total = corruptedCount + validChars;
+  const isCorrupted =
+    corruptedCount >= 4 || (total > 0 && corruptedCount / total > 0.05);
+  return { isCorrupted, corruptedCount, validChars };
+}
+
+function detectOcrLanguageHint(partialText: string, filename: string): string {
+  if (/[\u0C80-\u0CFF]/.test(partialText) || /kannada|\bkan\b/i.test(filename)) {
+    return "eng+kan";
+  }
+  if (/[\u0900-\u097F]/.test(partialText) || /hindi|devanagari|\bhin\b/i.test(filename)) {
+    return "eng+hin";
+  }
+  if (/[\u0B80-\u0BFF]/.test(partialText) || /tamil|\btam\b/i.test(filename)) {
+    return "eng+tam";
+  }
+  if (/[\u0980-\u09FF]/.test(partialText) || /bengali|bangla|\bben\b/i.test(filename)) {
+    return "eng+ben";
+  }
+  return "eng";
+}
+
+const NO_LEADING_SPACE_RE =
+  /^[\u0900-\u0903\u093A-\u094F\u0962-\u0963\u0981-\u0983\u09BC-\u09CD\u09E2-\u09E3\u0B82-\u0B83\u0BBE-\u0BCD\u0C81-\u0C83\u0CBC-\u0CCD\u0CE2-\u0CE3.,;:!?)\]}]/;
+
+/**
+ * Reconstruct clean, visually aligned lines and paragraphs from PDF.js text items
+ * using actual (x, y) coordinates instead of splitting words on raw item boundaries.
+ */
+export function extractAlignedTextFromPdfItems(items: any[]): string {
+  type PositionedRun = {
+    str: string;
+    x: number;
+    y: number;
+    width: number;
+    fontSize: number;
+  };
+
+  const runs: PositionedRun[] = [];
+  for (const item of items || []) {
+    if (!item || typeof item.str !== "string" || item.str.length === 0) continue;
+    const transform = Array.isArray(item.transform) ? item.transform : [12, 0, 0, 12, 0, 0];
+    const fontSize = Math.max(8, Math.abs(transform[3] || item.height || 12));
+    runs.push({
+      str: item.str,
+      x: Number(transform[4] || 0),
+      y: Number(transform[5] || 0),
+      width: Number(item.width || 0),
+      fontSize,
+    });
+  }
+
+  if (runs.length === 0) return "";
+
+  // Sort top-to-bottom (PDF y decreases downward), then left-to-right
+  runs.sort((a, b) => {
+    const tol = Math.max(3, Math.min(a.fontSize, b.fontSize) * 0.45);
+    if (Math.abs(a.y - b.y) > tol) return b.y - a.y;
+    return a.x - b.x;
+  });
+
+  // Group into visual lines
+  const lines: Array<{ y: number; fontSize: number; items: PositionedRun[] }> = [];
+  for (const run of runs) {
+    const lastLine = lines[lines.length - 1];
+    const tol = lastLine ? Math.max(3, Math.min(lastLine.fontSize, run.fontSize) * 0.45) : 4;
+    if (lastLine && Math.abs(run.y - lastLine.y) <= tol) {
+      lastLine.items.push(run);
+    } else {
+      lines.push({ y: run.y, fontSize: run.fontSize, items: [run] });
+    }
+  }
+
+  const outputChunks: string[] = [];
+  let prevLineY: number | null = null;
+  let prevLineFontSize = 12;
+
+  for (const line of lines) {
+    line.items.sort((a, b) => a.x - b.x);
+    let lineText = "";
+    let prevRun: PositionedRun | null = null;
+
+    for (const run of line.items) {
+      if (!prevRun) {
+        lineText += run.str;
+      } else {
+        const estimatedWidth =
+          prevRun.width > 0 ? prevRun.width : prevRun.str.length * prevRun.fontSize * 0.45;
+        const gap = run.x - (prevRun.x + estimatedWidth);
+        const spaceThreshold = Math.max(1.5, Math.min(prevRun.fontSize, run.fontSize) * 0.16);
+        const alreadyHasSpace = /\s$/.test(lineText) || /^\s/.test(run.str);
+        if (!alreadyHasSpace && !NO_LEADING_SPACE_RE.test(run.str) && gap > spaceThreshold) {
+          lineText += " ";
+        }
+        lineText += run.str;
+      }
+      prevRun = run;
+    }
+
+    const cleanedLine = lineText.replace(/[ \t]{2,}/g, " ").trim();
+    if (!cleanedLine) continue;
+
+    if (prevLineY !== null) {
+      const yGap = prevLineY - line.y;
+      const paragraphGap = Math.max(18, prevLineFontSize * 1.85);
+      outputChunks.push(yGap > paragraphGap ? "\n\n" : "\n");
+    }
+    outputChunks.push(cleanedLine);
+    prevLineY = line.y;
+    prevLineFontSize = line.fontSize;
+  }
+
+  return outputChunks.join("").trim();
 }
 
 /**
@@ -285,7 +423,8 @@ function renderImageFileToCanvas(file: File): Promise<HTMLCanvasElement | null> 
 
 async function recognizeCanvasWithHandwritingFallback(
   worker: any,
-  rawCanvas: HTMLCanvasElement
+  rawCanvas: HTMLCanvasElement,
+  preferRawFirst: boolean = false
 ): Promise<string> {
   try {
     await worker.setParameters?.({
@@ -295,18 +434,39 @@ async function recognizeCanvasWithHandwritingFallback(
     // older worker signature fallback
   }
 
+  if (preferRawFirst) {
+    const rawPass = await worker.recognize(rawCanvas);
+    const rawText = sanitizeExtractedText(rawPass?.data?.text || "");
+    if (scoreOcrCandidate(rawText) >= 12) {
+      return rawText;
+    }
+    const enhancedCanvas = createHandwritingEnhancedCanvas(rawCanvas);
+    const enhancedPass = await worker.recognize(enhancedCanvas);
+    const enhancedText = sanitizeExtractedText(enhancedPass?.data?.text || "");
+    return scoreOcrCandidate(enhancedText) > scoreOcrCandidate(rawText) ? enhancedText : rawText;
+  }
+
   const enhancedCanvas = createHandwritingEnhancedCanvas(rawCanvas);
   const firstPass = await worker.recognize(enhancedCanvas);
-  const firstText = (firstPass?.data?.text || "").trim();
+  const firstText = sanitizeExtractedText(firstPass?.data?.text || "");
 
   // If enhanced pass yielded very few words, compare against raw high-DPI canvas & pick clearest
   if (scoreOcrCandidate(firstText) < 12) {
     const rawPass = await worker.recognize(rawCanvas);
-    const rawText = (rawPass?.data?.text || "").trim();
+    const rawText = sanitizeExtractedText(rawPass?.data?.text || "");
     return scoreOcrCandidate(rawText) > scoreOcrCandidate(firstText) ? rawText : firstText;
   }
 
   return firstText;
+}
+
+async function createMultiScriptOcrWorker(langHint: string): Promise<any> {
+  const { createWorker } = await import("tesseract.js");
+  try {
+    return await createWorker(langHint);
+  } catch {
+    return await createWorker("eng");
+  }
 }
 
 /**
@@ -317,17 +477,17 @@ async function extractImageViaOcr(
   onProgress?: (msg: string) => void
 ): Promise<ExtractionResult> {
   try {
-    onProgress?.(`Enhancing and scanning "${file.name}" with handwritten-aware OCR…`);
-    const { createWorker } = await import("tesseract.js");
-    const worker = await createWorker("eng");
+    const langHint = detectOcrLanguageHint("", file.name);
+    onProgress?.(`Enhancing and scanning "${file.name}" with OCR (${langHint})…`);
+    const worker = await createMultiScriptOcrWorker(langHint);
 
     let clean = "";
     const canvas = await renderImageFileToCanvas(file);
     if (canvas) {
-      clean = await recognizeCanvasWithHandwritingFallback(worker, canvas);
+      clean = await recognizeCanvasWithHandwritingFallback(worker, canvas, langHint !== "eng");
     } else {
       const ret = await worker.recognize(file);
-      clean = (ret?.data?.text || "").trim();
+      clean = sanitizeExtractedText(ret?.data?.text || "");
     }
     await worker.terminate();
 
@@ -360,28 +520,28 @@ async function extractImageViaOcr(
 }
 
 /**
- * Render PDF pages at high DPI, apply ink/contrast enhancement for handwritten scans,
- * and extract text via Tesseract OCR
+ * Render PDF pages at high DPI, apply ink/contrast enhancement when needed,
+ * and extract aligned text via Tesseract OCR (multi-script aware)
  */
 async function extractScannedPdfViaOcr(
   pdf: any,
   _filename: string,
-  onProgress?: (msg: string) => void
+  onProgress?: (msg: string) => void,
+  langHint: string = "eng"
 ): Promise<string> {
   if (typeof document === "undefined") return "";
   try {
-    const { createWorker } = await import("tesseract.js");
-    const worker = await createWorker("eng");
+    const worker = await createMultiScriptOcrWorker(langHint);
     const maxOcrPages = Math.min(pdf.numPages || 1, 8);
     const ocrTexts: string[] = [];
 
     for (let pageNum = 1; pageNum <= maxOcrPages; pageNum++) {
       onProgress?.(
-        `Scanning page ${pageNum} of ${maxOcrPages} with handwritten & print OCR…`
+        `Scanning page ${pageNum} of ${maxOcrPages} with OCR (${langHint})…`
       );
       const page = await pdf.getPage(pageNum);
       const baseViewport = page.getViewport({ scale: 1.0 });
-      const optimalScale = Math.min(2.6, Math.max(1.8, 1900 / Math.max(baseViewport.width, 1)));
+      const optimalScale = Math.min(2.8, Math.max(2.0, 2000 / Math.max(baseViewport.width, 1)));
       const viewport = page.getViewport({ scale: optimalScale });
 
       const canvas = document.createElement("canvas");
@@ -394,14 +554,14 @@ async function extractScannedPdfViaOcr(
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport }).promise;
 
-      const pageText = await recognizeCanvasWithHandwritingFallback(worker, canvas);
+      const pageText = await recognizeCanvasWithHandwritingFallback(worker, canvas, true);
       if (pageText) {
         ocrTexts.push(pageText);
       }
     }
 
     await worker.terminate();
-    return ocrTexts.filter(Boolean).join("\n\n").trim();
+    return sanitizeExtractedText(ocrTexts.filter(Boolean).join("\n\n"));
   } catch (err) {
     console.warn("Scanned PDF OCR fallback error:", err);
     return "";
@@ -409,7 +569,8 @@ async function extractScannedPdfViaOcr(
 }
 
 /**
- * Extract text from PDF file via local pdfjs-dist, backend fallback, and scanned PDF OCR fallback
+ * Extract text from PDF file via coordinate-aligned pdfjs-dist, backend fallback,
+ * and automatic multi-script OCR when scanned or font-corrupted
  */
 async function extractPdfFile(
   file: File,
@@ -435,7 +596,7 @@ async function extractPdfFile(
   let fullText = "";
   let pageCount = 0;
 
-  // 1. Primary extraction with local pdf.worker.min.mjs
+  // 1. Primary extraction with coordinate-based line & word reconstruction
   try {
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) });
     pdfDoc = await loadingTask.promise;
@@ -445,13 +606,10 @@ async function extractPdfFile(
     for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
       const page = await pdfDoc.getPage(pageNum);
       const textContent = await page.getTextContent();
-      let pageStr = "";
-      for (const item of textContent.items as any[]) {
-        if (item.str) {
-          pageStr += item.str + (item.hasEOL ? "\n" : " ");
-        }
+      const aligned = extractAlignedTextFromPdfItems(textContent.items as any[]);
+      if (aligned) {
+        pageTexts.push(aligned);
       }
-      pageTexts.push(pageStr.trim());
     }
 
     fullText = pageTexts.filter(Boolean).join("\n\n").trim();
@@ -459,8 +617,11 @@ async function extractPdfFile(
     console.warn("Client PDF.js extraction error, trying backend parser:", clientErr);
   }
 
-  // 2. Backend Node PDF fallback if client extraction returned empty or threw
-  if (!fullText && typeof fetch !== "undefined") {
+  const initialQuality = analyzePdfTextQuality(fullText);
+  const ocrLangHint = detectOcrLanguageHint(fullText, file.name);
+
+  // 2. Backend Node PDF fallback if client extraction returned empty or corrupted glyphs
+  if ((!fullText || initialQuality.isCorrupted) && typeof fetch !== "undefined") {
     try {
       onProgress?.(`Analyzing "${file.name}" with backend PDF parser…`);
       const base64Data = arrayBufferToBase64(arrayBuffer);
@@ -471,8 +632,11 @@ async function extractPdfFile(
       });
       if (res.ok) {
         const backendData = await res.json();
-        if (backendData.text && backendData.text.trim()) {
-          fullText = backendData.text.trim();
+        const candidate = (backendData.text || "").trim();
+        const backendCorrupted =
+          (backendData.corruptedCount || 0) >= 4 || analyzePdfTextQuality(candidate).isCorrupted;
+        if (candidate && !backendCorrupted) {
+          fullText = sanitizeExtractedText(candidate);
           pageCount = backendData.pageCount || pageCount || 1;
         }
       }
@@ -481,24 +645,29 @@ async function extractPdfFile(
     }
   }
 
-  // 3. Automatic Scanned / Image PDF OCR fallback when PDF has pages but no embedded text layer
-  if (!fullText && pdfDoc && pageCount > 0) {
-    fullText = await extractScannedPdfViaOcr(pdfDoc, file.name, onProgress);
-    if (fullText) {
-      const words = fullText.split(/\s+/).length;
+  const afterBackendQuality = analyzePdfTextQuality(fullText);
+
+  // 3. Automatic Scanned / Font-Corrupted PDF OCR fallback (bypasses broken ToUnicode CMaps)
+  if ((!fullText || afterBackendQuality.isCorrupted) && pdfDoc && pageCount > 0) {
+    const ocrText = await extractScannedPdfViaOcr(pdfDoc, file.name, onProgress, ocrLangHint);
+    if (ocrText) {
+      const words = ocrText.split(/\s+/).length;
       return {
         success: true,
-        text: fullText,
+        text: ocrText,
         pageCount,
         wordCount: words,
-        charCount: fullText.length,
-        method: "pdfjs-dist + Tesseract OCR (scanned PDF)",
+        charCount: ocrText.length,
+        method: afterBackendQuality.isCorrupted
+          ? `PDF.js + OCR (${ocrLangHint})`
+          : `Tesseract OCR (${ocrLangHint})`,
         filename: file.name,
       };
     }
   }
 
-  if (!fullText) {
+  const cleanedText = sanitizeExtractedText(fullText);
+  if (!cleanedText) {
     return {
       success: false,
       text: "",
@@ -512,16 +681,51 @@ async function extractPdfFile(
     };
   }
 
-  const words = fullText.split(/\s+/).length;
+  const words = cleanedText.split(/\s+/).length;
   return {
     success: true,
-    text: fullText,
+    text: cleanedText,
     pageCount: pageCount || 1,
     wordCount: words,
-    charCount: fullText.length,
-    method: "pdfjs-dist native PDF parser",
+    charCount: cleanedText.length,
+    method: "PDF.js Text Layer",
     filename: file.name,
   };
+}
+
+/**
+ * Render a single page of a PDF File as a PNG data URL for the Document Preview pane
+ */
+export async function renderPdfPagePreview(
+  file: File,
+  pageNumber: number = 1
+): Promise<string | null> {
+  if (typeof document === "undefined") return null;
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+    const pdfDoc = await loadingTask.promise;
+    const safePage = Math.max(1, Math.min(pageNumber, pdfDoc.numPages || 1));
+    const page = await pdfDoc.getPage(safePage);
+
+    const baseViewport = page.getViewport({ scale: 1.0 });
+    const scale = Math.min(1.6, Math.max(0.8, 720 / Math.max(baseViewport.width, 1)));
+    const viewport = page.getViewport({ scale });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+    return canvas.toDataURL("image/png");
+  } catch (err) {
+    console.warn("Could not render PDF page preview:", err);
+    return null;
+  }
 }
 
 /**

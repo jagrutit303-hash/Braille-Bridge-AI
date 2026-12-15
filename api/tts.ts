@@ -10,7 +10,9 @@ export default async function handler(req: any, res: any) {
     }
 
     const shortLang = lang.split("-")[0].toLowerCase();
-    const cleanText = text.slice(0, 300).trim();
+    const sliced = text.slice(0, 200).trim();
+    const lastSpace = text.length > 200 ? sliced.lastIndexOf(" ") : -1;
+    const cleanText = (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim();
 
     const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(
       shortLang

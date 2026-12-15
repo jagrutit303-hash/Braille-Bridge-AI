@@ -6,7 +6,13 @@ import {
   describeBrailleDots,
   ScriptVaultKey,
 } from "../services/brailleService";
-import { speakText, isSpeaking, stopSpeaking } from "../services/speechService";
+import {
+  speakText,
+  isSpeaking,
+  stopSpeaking,
+  SPEECH_STATE_EVENT,
+  SpeechPlaybackState,
+} from "../services/speechService";
 import { SignalMark, SignalState } from "../components/SignalMark";
 import { BrailleCellInspector } from "../components/BrailleCellInspector";
 import { PerkinsKeyboard } from "../components/PerkinsKeyboard";
@@ -168,17 +174,31 @@ export const TranslatorView: React.FC = () => {
   const handleSpeakBrailleDots = () => {
     if (!result?.brailleText) return;
     const chars = Array.from(result.brailleText);
+    const origChars = Array.from(result.originalText || "");
+    const sameLength = origChars.length === chars.length;
     const spoken = chars
       .map((c, i) => {
-        const orig = result.originalText[i] || "";
         const desc = describeBrailleDots(c);
-        return orig && orig.trim() ? `${orig}: ${desc}` : desc;
+        if (sameLength) {
+          const orig = origChars[i] || "";
+          return orig && orig.trim() ? `${orig}: ${desc}` : desc;
+        }
+        return `Cell ${i + 1}: ${desc}`;
       })
       .slice(0, 50)
       .join(". ");
 
     speakText(`Braille dot breakdown: ${spoken}`);
   };
+
+  useEffect(() => {
+    const onSpeechState = (e: Event) => {
+      const st = (e as CustomEvent<{ state: SpeechPlaybackState }>)?.detail?.state;
+      if (st && st !== "speaking") setIsReadingAloud(false);
+    };
+    window.addEventListener(SPEECH_STATE_EVENT, onSpeechState);
+    return () => window.removeEventListener(SPEECH_STATE_EVENT, onSpeechState);
+  }, []);
 
   useEffect(() => {
     const onSpaceRead = () => {

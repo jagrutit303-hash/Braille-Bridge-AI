@@ -13,6 +13,8 @@ import {
   getActiveLanguage,
   setActiveLanguage,
   playEarcon,
+  SPEECH_STATE_EVENT,
+  SpeechPlaybackState,
 } from "../services/speechService";
 import {
   planAgentTask,
@@ -94,6 +96,15 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     };
     window.addEventListener("braillebridge-language-change", handleLangSync);
     return () => window.removeEventListener("braillebridge-language-change", handleLangSync);
+  }, []);
+
+  useEffect(() => {
+    const onSpeechState = (e: Event) => {
+      const st = (e as CustomEvent<{ state: SpeechPlaybackState }>)?.detail?.state;
+      if (st) setIsPaused(st === "paused");
+    };
+    window.addEventListener(SPEECH_STATE_EVENT, onSpeechState);
+    return () => window.removeEventListener(SPEECH_STATE_EVENT, onSpeechState);
   }, []);
 
   const handleSpeedUpdate = (spd: number) => {
@@ -266,6 +277,13 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
     step.status = res.success ? "completed" : "failed";
     setSignalState(res.success ? "success" : "error");
     setSignalMessage(res.message);
+    if (res.message) {
+      setAgentReply({
+        text: res.message,
+        suggestedPage: res.data?.suggestedPage,
+        suggestedPageLabel: res.data?.suggestedPageLabel,
+      });
+    }
     speakText(res.message, { lang: language, rate: activeSpeed });
   };
 

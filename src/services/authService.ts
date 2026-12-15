@@ -96,14 +96,19 @@ export async function clearStudentName(): Promise<void> {
 }
 
 export async function restoreOneTimeSession(): Promise<AuthUser> {
-  const localName = getStoredStudentName();
-  if (localName && localName !== "Student") {
-    const user: AuthUser = {
-      id: "student_profile",
-      name: localName,
-      email: "",
-    };
-    return user;
+  if (typeof window !== "undefined") {
+    try {
+      const explicitName = window.localStorage.getItem(STUDENT_NAME_STORAGE_KEY);
+      if (explicitName && explicitName.trim().length > 0 && explicitName.trim() !== "Student") {
+        return {
+          id: "student_profile",
+          name: explicitName.trim(),
+          email: "",
+        };
+      }
+    } catch {
+      // ignore
+    }
   }
 
   try {
@@ -118,7 +123,7 @@ export async function restoreOneTimeSession(): Promise<AuthUser> {
     // offline graceful fallback
   }
 
-  return saveStudentName(localName || "Jagruti");
+  return saveStudentName(getStoredStudentName() || "Jagruti");
 }
 
 export async function registerStudentAccount(
