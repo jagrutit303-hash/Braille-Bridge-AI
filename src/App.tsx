@@ -36,6 +36,7 @@ import {
 } from "./services/authService";
 import { AuthModal, AuthModalMode } from "./components/AuthModal";
 import { setPendingNoteLoad, setPendingTranslatorLoad } from "./services/appContextService";
+import { createAltKeyupSuppressor, getAltDigit, matchesAltKey } from "./utils/keyboardShortcuts";
 
 const VALID_PAGES: NavPage[] = [
   "home",
@@ -236,12 +237,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Keyboard shortcut listener for universal navigation & speech silence (Escape / Space outside controls)
+  const navigateRef = React.useRef(handleNavigate);
+  navigateRef.current = handleNavigate;
+
+  // Keyboard shortcut listener for universal navigation & speech silence (capture phase for reliability)
   useEffect(() => {
+    const altSuppressor = createAltKeyupSuppressor();
+    const digitPages: Record<number, NavPage> = {
+      1: "home",
+      2: "translator",
+      3: "study",
+      4: "planner",
+      5: "games",
+      6: "notice",
+      7: "about",
+      8: "voice",
+      9: "dashboard",
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         stopSpeaking();
-      } else if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        return;
+      }
+
+      if ((e.code === "Space" || e.key === " ") && !e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.repeat) {
           e.preventDefault();
           return;
@@ -255,8 +275,9 @@ export default function App() {
           Boolean(active?.closest?.("input, textarea, select, button, a, [role='button'], [role='tab'], [role='menuitem'], [data-perkins-active='true']")) ||
           ["button", "tab", "menuitem", "switch", "checkbox", "radio"].includes(role);
         const perkinsActive = Boolean(document.querySelector('[data-perkins-active="true"]'));
+        const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
 
-        if (!isInteractiveControl && !perkinsActive) {
+        if (!isInteractiveControl && !perkinsActive && !modalOpen) {
           e.preventDefault();
           const state = getPlaybackState();
           if (state === "speaking") {
@@ -267,40 +288,32 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("braillebridge-space-read"));
           }
         }
+        return;
       }
-      if (e.altKey) {
-        if (e.key === "1") {
-          e.preventDefault();
-          handleNavigate("home");
-        } else if (e.key === "2") {
-          e.preventDefault();
-          handleNavigate("translator");
-        } else if (e.key === "3") {
-          e.preventDefault();
-          handleNavigate("study");
-        } else if (e.key === "4") {
-          e.preventDefault();
-          handleNavigate("planner");
-        } else if (e.key === "5") {
-          e.preventDefault();
-          handleNavigate("games");
-        } else if (e.key === "6") {
-          e.preventDefault();
-          handleNavigate("notice");
-        } else if (e.key === "7") {
-          e.preventDefault();
-          handleNavigate("about");
-        } else if (e.key === "8") {
-          e.preventDefault();
-          handleNavigate("voice");
-        } else if (e.key === "9" || e.key === "d" || e.key === "D") {
-          e.preventDefault();
-          handleNavigate("dashboard");
-        }
+
+      const digit = getAltDigit(e);
+      if (digit && digitPages[digit]) {
+        e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        navigateRef.current(digitPages[digit]);
+        return;
+      }
+
+      if (matchesAltKey(e, "d")) {
+        e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        navigateRef.current("dashboard");
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", altSuppressor.handleKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", altSuppressor.handleKeyUp, true);
+    };
   }, []);
 
   return (

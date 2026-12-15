@@ -30,6 +30,7 @@ import { getActiveDocumentContext } from "../services/appContextService";
 import { ColorVisionMode } from "../services/supabaseService";
 import { SignalMark, SignalState } from "./SignalMark";
 import { VoiceOnboardingModal } from "./VoiceOnboardingModal";
+import { createAltKeyupSuppressor, matchesAltKey } from "../utils/keyboardShortcuts";
 
 interface VoiceAgentBarProps {
   currentPage: NavPage;
@@ -82,6 +83,8 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
   );
 
   const isExecutingRef = useRef<boolean>(false);
+  const commandInputRef = useRef<HTMLInputElement>(null);
+  const toggleListeningRef = useRef<() => void>(() => {});
   const phrases = getPhrases(language);
 
   useEffect(() => {
@@ -118,24 +121,39 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     }
   }, []);
 
-  // Global Alt+V shortcut for voice toggle & Alt+H for onboarding guide
+  // Global Alt+V (AI Voice Agent), Alt+H (Shortcuts & Voice Guide), Alt+Q (Ask Agent Drawer)
   useEffect(() => {
+    const altSuppressor = createAltKeyupSuppressor();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === "v" || e.key === "V")) {
+      if (matchesAltKey(e, "v")) {
         e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        setIsOnboardingOpen(false);
         setIsOpen(true);
-        handleToggleListening();
-      } else if (e.altKey && (e.key === "h" || e.key === "H")) {
+        toggleListeningRef.current();
+        requestAnimationFrame(() => commandInputRef.current?.focus());
+      } else if (matchesAltKey(e, "h")) {
         e.preventDefault();
-        setIsOnboardingOpen(true);
-      } else if (e.altKey && (e.key === "q" || e.key === "Q")) {
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        setIsOnboardingOpen((prev) => !prev);
+      } else if (matchesAltKey(e, "q")) {
         e.preventDefault();
+        e.stopPropagation();
+        altSuppressor.markHandled();
+        setIsOnboardingOpen(false);
         setIsOpen(true);
+        requestAnimationFrame(() => commandInputRef.current?.focus());
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isListening, continuousMode, language]);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", altSuppressor.handleKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", altSuppressor.handleKeyUp, true);
+    };
+  }, []);
 
   // Context for step execution
   const executionContext: AgentExecutionContext = {
@@ -204,6 +222,8 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
       }
     }
   };
+
+  toggleListeningRef.current = handleToggleListening;
 
   const handleProcessVoiceCommand = async (spokenText: string) => {
     const text = spokenText.trim();
@@ -570,6 +590,7 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
             className="shrink-0 px-3.5 sm:px-4 pt-3 pb-2 flex items-center gap-2 border-b border-[#eeece5]"
           >
             <input
+              ref={commandInputRef}
               type="text"
               value={typedQuery}
               onChange={(e) => setTypedQuery(e.target.value)}

@@ -50,6 +50,7 @@ export const PerkinsKeyboard: React.FC<PerkinsKeyboardProps> = ({
   // Keyboard chord listener (keys: S, D, F for dots 3, 2, 1; J, K, L for dots 4, 5, 6; Space/Enter to commit)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       // Don't intercept if user is typing in standard textarea or input
       const target = e.target as HTMLElement;
       if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) {

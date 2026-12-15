@@ -180,6 +180,39 @@ export const VoiceOnboardingModal: React.FC<VoiceOnboardingModalProps> = ({
             </div>
           </div>
 
+          {/* Complete Keyboard Shortcuts Guide */}
+          <div className="p-3 bg-[#F7F5EF] rounded-lg border border-[#d8d7d0] space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#202522]">
+              Keyboard Shortcuts Guide
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#202522]">
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Open AI Voice Agent</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Alt + V</kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Open Shortcuts &amp; Voice Guide</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Alt + H</kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Open Ask Agent Drawer</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Alt + Q</kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Switch Pages (Home..Voice)</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Alt + 1..8</kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Open Dashboard</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Alt + 9 / Alt + D</kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-[#d8d7d0]">
+                <span>Read / Pause or Stop Speech</span>
+                <kbd className="font-mono font-bold text-[#3155E7]">Space / Esc</kbd>
+              </div>
+            </div>
+          </div>
+
           {/* Language Picker in Onboarding */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-[#d8d7d0] text-xs">
             <label htmlFor="onboarding-lang-select" className="font-bold text-[#4b5750]">

@@ -68,6 +68,7 @@ export const BrailleGamesView: React.FC = () => {
     if (selectedGame !== "pattern_builder") return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
 
