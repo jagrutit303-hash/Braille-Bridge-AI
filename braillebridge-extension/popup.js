@@ -609,7 +609,11 @@ function bindEvents() {
 
   document.getElementById("btn-speak-ai")?.addEventListener("click", () => {
     if (!state.aiOutputText) return;
-    speakInConfiguredLanguage(state.aiOutputText, state.aiOutputLang);
+    const chosenLang =
+      state.settings.speechLang && state.settings.speechLang !== "auto"
+        ? state.settings.speechLang
+        : state.aiOutputLang;
+    speakInConfiguredLanguage(state.aiOutputText, chosenLang);
   });
 
   document.getElementById("btn-copy-ai")?.addEventListener("click", async () => {

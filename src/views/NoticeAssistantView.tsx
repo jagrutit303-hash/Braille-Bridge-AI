@@ -132,6 +132,7 @@ export const NoticeAssistantView: React.FC = () => {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     setIsLoading(true);
@@ -248,6 +249,17 @@ export const NoticeAssistantView: React.FC = () => {
 
     speakText(speech, { lang: activeLang });
   };
+
+  useEffect(() => {
+    if (!activeCitation) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveCitation(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeCitation]);
 
   useEffect(() => {
     const onSpaceRead = () => {
@@ -470,7 +482,11 @@ export const NoticeAssistantView: React.FC = () => {
             </p>
 
             <div className="space-y-3">
-              {analysis.deadlines.map((dl, i) => (
+              {analysis.deadlines.length === 0 ? (
+                <div className="p-4 bg-[#F7F5EF] border border-[#d8d7d0] rounded text-xs text-[#59685d]">
+                  No explicit calendar deadlines were detected in this notice text. Check the eligibility and next steps sections below or review the original circular.
+                </div>
+              ) : analysis.deadlines.map((dl, i) => (
                 <div
                   key={i}
                   className="p-4 bg-[#F7F5EF] border border-[#d8d7d0] rounded text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -612,6 +628,9 @@ export const NoticeAssistantView: React.FC = () => {
           className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveCitation(null);
+          }}
         >
           <div className="bg-[#fffefa] border border-[#d8d7d0] rounded-md max-w-lg w-full p-6 shadow-xl space-y-3 animate-result">
             <div className="flex items-center justify-between pb-2 border-b border-[#d8d7d0]">

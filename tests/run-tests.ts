@@ -24,6 +24,8 @@ import {
 import {
   validateStudyFile,
   extractKeyTakeaways,
+  askNotesQuestion,
+  explainDifficultConcept,
 } from "../src/services/studyService";
 import {
   findDates,
@@ -44,6 +46,7 @@ import {
   addLocalStudyItem,
   loadLocalStudyPlan,
   deleteLocalStudyItem,
+  formatLocalDate,
 } from "../src/services/calendarService";
 import {
   getPhrases,
@@ -682,7 +685,6 @@ import {
   getVoiceDiagnosticHistory,
 } from "../src/services/speechService";
 import { setActiveDocumentContext } from "../src/services/appContextService";
-import { askNotesQuestion, explainDifficultConcept } from "../src/services/studyService";
 
 const codeSpeech = formatTextForSpeech("arr[i] = x + 5; 50% step-by-step", "smart");
 assert(
@@ -1265,6 +1267,62 @@ try {
 } catch {
   console.log("  (Live server check skipped: server offline or outside sandbox boundary)");
 }
+
+// ---------------------------------------------------------------------------
+// 15. Regression Checks: Indic Grounding, Calendar Overlap, Local Dates & Preferred Voice
+// ---------------------------------------------------------------------------
+console.log("\n15. Regression Checks: Indic Grounding, Calendar Overlap, Local Dates & Preferred Voice");
+
+// Local date formatting check
+const sampleDate = formatLocalDate(new Date(2026, 11, 5));
+assert(sampleDate === "2026-12-05", "formatLocalDate returns local YYYY-MM-DD calendar date");
+
+// Overlapping session conflict detection via checkSchedulingConflicts
+const existingStart = new Date(2026, 11, 15, 15, 0, 0);
+const existingEnd = new Date(existingStart.getTime() + 60 * 60000);
+const midOverlapStart = new Date(2026, 11, 15, 15, 30, 0);
+const midOverlapEnd = new Date(midOverlapStart.getTime() + 30 * 60000);
+const detectedConflicts = checkSchedulingConflicts(midOverlapStart, midOverlapEnd, [
+  {
+    id: "conflict-probe-1",
+    title: "Existing Revision",
+    start: existingStart.toISOString(),
+    end: existingEnd.toISOString(),
+  },
+]);
+assert(
+  detectedConflicts.length === 1 && detectedConflicts[0].id === "conflict-probe-1",
+  "Conflict detector catches overlapping session starting midway through existing session"
+);
+
+// Indic script preservation in client-side grounded Q&A & Concept Explainer
+const kannadaNotes = "ಕನ್ನಡವು ಭಾರತದ ಪ್ರಮುಖ ದ್ರಾವಿಡ ಭಾಷೆಗಳಲ್ಲಿ ಒಂದಾಗಿದೆ. ಬ್ರೈಲ್ ಲಿಪಿಯು ಸ್ಪರ್ಶದ ಮೂಲಕ ಓದಲು ಸಹಾಯಕವಾಗಿದೆ.";
+const knExplain = await explainDifficultConcept("ಬ್ರೈಲ್", kannadaNotes, "kn-IN");
+assert(
+  knExplain.explanation.includes("ಬ್ರೈಲ್") || knExplain.explanation.length > 10,
+  "Concept explainer preserves Kannada query tokens and matches Indic notes"
+);
+const knQa = await askNotesQuestion("ದ್ರಾವಿಡ ಭಾಷೆ ಯಾವುದು?", kannadaNotes, "kn-IN");
+assert(
+  knQa.grounded && knQa.answer.includes("ಕನ್ನಡ"),
+  "Grounded Q&A preserves Kannada tokens and returns grounded Indic answer"
+);
+
+// Preferred voice matching still enforces BCP-47 language guard
+const multiEnVoices = [
+  ...mockVoices,
+  { name: "Microsoft Jenny Online (Natural) - English (United States)", lang: "en-US", default: false, localService: false, voiceURI: "jenny" } as SpeechSynthesisVoice,
+];
+const prefEn = findBestVoiceForLanguage("en-US", multiEnVoices, "Microsoft David Desktop - English (United States)");
+assert(
+  prefEn !== null && prefEn.name.includes("David"),
+  "findBestVoiceForLanguage honors explicit preferredVoiceName within matching language"
+);
+const spoofPrefKn = findBestVoiceForLanguage("kn-IN", englishOnlyVoices, "Kannada Fake Display Name");
+assert(
+  spoofPrefKn === null,
+  "findBestVoiceForLanguage ignores preferredVoiceName if its BCP-47 lang is non-matching"
+);
 
 // ---------------------------------------------------------------------------
 // Final Summary

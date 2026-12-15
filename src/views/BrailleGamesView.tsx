@@ -489,7 +489,7 @@ export const BrailleGamesView: React.FC = () => {
                 </button>
               </div>
               <p className="leading-relaxed font-medium">{feedback.text}</p>
-              {feedback.details && (
+              {feedback.details && feedback.details !== feedback.text && (
                 <div className="pt-2 border-t border-current/20 font-mono text-[11px] leading-relaxed">
                   {feedback.details}
                 </div>

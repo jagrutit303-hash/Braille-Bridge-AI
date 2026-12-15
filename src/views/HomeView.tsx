@@ -23,6 +23,8 @@ import {
   stopSpeaking,
   getActiveLanguage,
   prepareAudioForSpeech,
+  SPEECH_STATE_EVENT,
+  SpeechPlaybackState,
 } from "../services/speechService";
 import { getPhrases } from "../services/i18nService";
 import { SignalMark, SignalState } from "../components/SignalMark";
@@ -112,6 +114,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return () => window.removeEventListener("braillebridge-space-read", onSpaceRead);
   });
 
+  useEffect(() => {
+    const onSpeechState = (e: Event) => {
+      const st = (e as CustomEvent<{ state: SpeechPlaybackState }>)?.detail?.state;
+      if (st && st !== "speaking") setIsReadingAloud(false);
+    };
+    window.addEventListener(SPEECH_STATE_EVENT, onSpeechState);
+    return () => window.removeEventListener(SPEECH_STATE_EVENT, onSpeechState);
+  }, []);
+
   const handleCopy = async () => {
     if (!result?.brailleText) return;
     try {
@@ -151,11 +162,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleSpeakBrailleDots = () => {
     if (!result?.brailleText) return;
     const chars = Array.from(result.brailleText);
+    const sameLength = Array.from(result.originalText || "").length === chars.length;
+    const origChars = Array.from(result.originalText || "");
     const spoken = chars
       .map((c, i) => {
-        const orig = result.originalText[i] || "";
         const desc = describeBrailleDots(c);
-        return orig && orig.trim() ? `${orig}: ${desc}` : desc;
+        if (sameLength) {
+          const orig = origChars[i] || "";
+          return orig && orig.trim() ? `${orig}: ${desc}` : desc;
+        }
+        return `Cell ${i + 1}: ${desc}`;
       })
       .slice(0, 40)
       .join(". ");

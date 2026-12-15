@@ -14,6 +14,8 @@ import {
   repeatLastSpoken,
   getActiveLanguage,
   setActiveLanguage,
+  SPEECH_STATE_EVENT,
+  SpeechPlaybackState,
 } from "../services/speechService";
 import {
   planAgentTask,
@@ -93,6 +95,15 @@ export const VoiceAgentBar: React.FC<VoiceAgentBarProps> = ({
     };
     window.addEventListener("braillebridge-doc-change", onDocChange);
     return () => window.removeEventListener("braillebridge-doc-change", onDocChange);
+  }, []);
+
+  useEffect(() => {
+    const onSpeechState = (e: Event) => {
+      const st = (e as CustomEvent<{ state: SpeechPlaybackState }>)?.detail?.state;
+      if (st) setIsSpeechPausedState(st === "paused");
+    };
+    window.addEventListener(SPEECH_STATE_EVENT, onSpeechState);
+    return () => window.removeEventListener(SPEECH_STATE_EVENT, onSpeechState);
   }, []);
 
   // Sync with global language changes from Header or Voice Studio

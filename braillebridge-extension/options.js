@@ -101,13 +101,6 @@ async function init() {
   document.getElementById("btn-reset-settings")?.addEventListener("click", async () => {
     currentSettings = { ...DEFAULT_SETTINGS };
     populateForm(currentSettings);
-  onVoicesLoaded(() => updateVoiceDiagnosticLine());
-  await waitForVoices();
-  updateVoiceDiagnosticLine();
-
-  document.getElementById("opt-speech-lang")?.addEventListener("change", () => {
-    updateVoiceDiagnosticLine();
-  });
     await saveSettings(currentSettings);
     setStatus("Reset all settings to defaults.");
   });

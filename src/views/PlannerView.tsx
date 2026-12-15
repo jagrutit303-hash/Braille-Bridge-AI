@@ -6,6 +6,7 @@ import {
   deleteLocalStudyItem,
   toggleLocalStudyItem,
   syncStudyPlanWithCloud,
+  formatLocalDate,
   CalendarEvent,
   StudyPlanItem,
 } from "../services/calendarService";
@@ -33,7 +34,7 @@ export const PlannerView: React.FC = () => {
   );
 
   // New Session Form state
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = formatLocalDate(new Date());
   const [eventTitle, setEventTitle] = useState<string>("");
   const [eventDate, setEventDate] = useState<string>(todayStr);
   const [eventTime, setEventTime] = useState<string>("16:00");
@@ -63,18 +64,24 @@ export const PlannerView: React.FC = () => {
   useEffect(() => {
     if (!eventDate || !eventTime) return;
     const start = new Date(`${eventDate}T${eventTime}:00`);
+    if (isNaN(start.getTime())) return;
     const end = new Date(start.getTime() + eventDuration * 60000);
 
     const existingEvents: CalendarEvent[] = localItems
-      .filter((i) => !i.completed)
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        start: `${item.date}T${item.time}:00`,
-        end: new Date(
-          new Date(`${item.date}T${item.time}:00`).getTime() + item.durationMinutes * 60000
-        ).toISOString(),
-      }));
+      .filter((i) => !i.completed && i.date && i.time)
+      .map((item) => {
+        const itemStart = new Date(`${item.date}T${item.time}:00`);
+        if (isNaN(itemStart.getTime())) return null;
+        return {
+          id: item.id,
+          title: item.title,
+          start: itemStart.toISOString(),
+          end: new Date(
+            itemStart.getTime() + (item.durationMinutes || 60) * 60000
+          ).toISOString(),
+        };
+      })
+      .filter((ev): ev is CalendarEvent => ev !== null);
 
     const conflicts = checkSchedulingConflicts(start, end, existingEvents);
     if (conflicts.length > 0) {
@@ -156,7 +163,7 @@ export const PlannerView: React.FC = () => {
           const tomorrow = new Date();
           tomorrow.setDate(tomorrow.getDate() + 1);
           if (lower.includes("tomorrow")) {
-            setEventDate(tomorrow.toISOString().split("T")[0]);
+            setEventDate(formatLocalDate(tomorrow));
           } else if (lower.includes("today")) {
             setEventDate(todayStr);
           }

@@ -11,6 +11,7 @@ let bgLang = "en-US";
 let bgRate = 1.0;
 let bgVoiceName = undefined;
 let bgState = "idle";
+let bgSessionToken = 0;
 
 function splitBgChunks(text, maxLen = 1200) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
@@ -51,11 +52,13 @@ function getStrictChromeTtsVoice(targetLang) {
   });
 }
 
-function speakNextBgChunk() {
-  if (bgState !== "speaking" || bgIndex >= bgChunks.length) {
-    bgState = "idle";
-    bgChunks = [];
-    bgIndex = 0;
+function speakNextBgChunk(sessionToken) {
+  if (sessionToken !== bgSessionToken || bgState !== "speaking" || bgIndex >= bgChunks.length) {
+    if (sessionToken === bgSessionToken) {
+      bgState = "idle";
+      bgChunks = [];
+      bgIndex = 0;
+    }
     return;
   }
 
@@ -65,10 +68,11 @@ function speakNextBgChunk() {
     voiceName: bgVoiceName,
     enqueue: false,
     onEvent: (event) => {
+      if (sessionToken !== bgSessionToken) return;
       if (event.type === "end" && bgState === "speaking") {
         bgIndex += 1;
-        speakNextBgChunk();
-      } else if (event.type === "error" || event.type === "cancelled") {
+        speakNextBgChunk(sessionToken);
+      } else if (event.type === "error" || event.type === "cancelled" || event.type === "interrupted") {
         bgState = "idle";
       }
     },
@@ -95,6 +99,7 @@ async function speakSelectionInBackground(text, tab) {
 
   const matchedVoice = await getStrictChromeTtsVoice(effectiveLang);
   if (matchedVoice || shortLang === "en") {
+    const token = ++bgSessionToken;
     chrome.tts.stop();
     bgChunks = splitBgChunks(finalText);
     bgIndex = 0;
@@ -102,7 +107,7 @@ async function speakSelectionInBackground(text, tab) {
     bgRate = rate;
     bgVoiceName = matchedVoice?.voiceName;
     bgState = "speaking";
-    speakNextBgChunk();
+    speakNextBgChunk(token);
     return;
   }
 

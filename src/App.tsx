@@ -132,7 +132,9 @@ export default function App() {
     }
   });
   const [speechSpeed, setSpeechSpeed] = useState<number>(1.0);
+  const [activeSpeechLang, setActiveSpeechLang] = useState<string>(() => getActiveLanguage());
   const [pageAnnouncement, setPageAnnouncement] = useState<string>("Loaded Home page");
+  const hasHydratedPrefsRef = React.useRef<boolean>(false);
 
   // Clean up extension deep-link query/hash after initial load
   useEffect(() => {
@@ -160,9 +162,14 @@ export default function App() {
       if (custom?.detail?.mode) setAuthModalMode(custom.detail.mode);
       setIsAuthModalOpen(true);
     };
+    const onLangChange = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (custom?.detail) setActiveSpeechLang(custom.detail);
+    };
     window.addEventListener(AUTH_CHANGE_EVENT, onAuthChange);
     window.addEventListener("braillebridge-cvd-change", onCvdChange);
     window.addEventListener("braillebridge-open-auth", onOpenAuth);
+    window.addEventListener("braillebridge-language-change", onLangChange);
 
     fetchUserPreferencesFromCloud()
       .then((prefs) => {
@@ -178,15 +185,22 @@ export default function App() {
             setFontSizeScale(prefs.fontScale);
           }
           if (typeof prefs.speechSpeed === "number") setSpeechSpeed(prefs.speechSpeed);
-          if (prefs.preferredLanguage) setActiveLanguage(prefs.preferredLanguage);
+          if (prefs.preferredLanguage) {
+            setActiveLanguage(prefs.preferredLanguage);
+            setActiveSpeechLang(prefs.preferredLanguage);
+          }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        hasHydratedPrefsRef.current = true;
+      });
 
     return () => {
       window.removeEventListener(AUTH_CHANGE_EVENT, onAuthChange);
       window.removeEventListener("braillebridge-cvd-change", onCvdChange);
       window.removeEventListener("braillebridge-open-auth", onOpenAuth);
+      window.removeEventListener("braillebridge-language-change", onLangChange);
     };
   }, []);
 
@@ -209,14 +223,16 @@ export default function App() {
       // ignore
     }
 
+    if (!hasHydratedPrefsRef.current) return;
+
     saveUserPreferencesToCloud({
       isHighContrast,
       colorVisionMode,
       fontScale: fontSizeScale,
       speechSpeed,
-      preferredLanguage: getActiveLanguage(),
+      preferredLanguage: activeSpeechLang,
     }).catch(() => {});
-  }, [isHighContrast, colorVisionMode, fontSizeScale, speechSpeed]);
+  }, [isHighContrast, colorVisionMode, fontSizeScale, speechSpeed, activeSpeechLang]);
 
   const handleNavigate = (page: NavPage) => {
     stopSpeaking();

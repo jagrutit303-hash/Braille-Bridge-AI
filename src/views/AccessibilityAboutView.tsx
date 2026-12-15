@@ -160,7 +160,7 @@ export const AccessibilityAboutView: React.FC<AccessibilityAboutViewProps> = ({
               Font Scale (Atkinson Hyperlegible): {Math.round(fontSizeScale * 100)}%
             </label>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-[#59685d]">100%</span>
+              <span className="text-xs text-[#59685d]">90%</span>
               <input
                 type="range"
                 min="0.9"
@@ -286,8 +286,8 @@ export const AccessibilityAboutView: React.FC<AccessibilityAboutViewProps> = ({
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F7F5EF] rounded border border-[#d8d7d0]">
-            <span className="text-[#202522]">Switch Pages (Home to Accessibility)</span>
-            <kbd className="font-mono bg-white px-2 py-0.5 border rounded">Alt + 1 .. 7</kbd>
+            <span className="text-[#202522]">Switch Pages (Home to Voice Assistant)</span>
+            <kbd className="font-mono bg-white px-2 py-0.5 border rounded">Alt + 1 .. 8</kbd>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F7F5EF] rounded border border-[#d8d7d0]">
             <span className="text-[#202522]">Voice Agent (Talk to BrailleBridge)</span>

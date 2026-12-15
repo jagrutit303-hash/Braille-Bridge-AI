@@ -116,7 +116,10 @@ export function setCustomSupabaseConfig(url: string, anonKey: string): void {
 export async function checkSupabaseStatus(): Promise<SupabaseConnectionStatus> {
   const config = getActiveSupabaseConfig();
 
-  // First, check if backend server has Supabase initialized
+  // First, check if backend server has Supabase status
+  const hasCustomOverride =
+    typeof window !== "undefined" && Boolean(localStorage.getItem(STORAGE_KEY_URL));
+
   try {
     const res = await fetch("/api/supabase/status");
     if (res.ok) {
@@ -128,6 +131,15 @@ export async function checkSupabaseStatus(): Promise<SupabaseConnectionStatus> {
           source: data.source || "backend",
           url: data.url,
           message: "Cloud database connected and active.",
+        };
+      }
+      if (!hasCustomOverride && data.source) {
+        return {
+          isConfigured: Boolean(data.url),
+          isConnected: false,
+          source: data.source,
+          url: data.url,
+          message: data.message || "Operating in local durable storage mode.",
         };
       }
     }

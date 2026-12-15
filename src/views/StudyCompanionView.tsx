@@ -44,6 +44,8 @@ import {
   isSpeechPaused,
   getActiveLanguage,
   prepareAudioForSpeech,
+  SPEECH_STATE_EVENT,
+  SpeechPlaybackState,
 } from "../services/speechService";
 import { setActiveDocumentContext, consumePendingNoteLoad } from "../services/appContextService";
 import {
@@ -246,8 +248,23 @@ export const StudyCompanionView: React.FC = () => {
       if (custom?.detail) setActiveLang(custom.detail);
     };
     window.addEventListener("braillebridge-language-change", syncLang);
+    const onSpeechState = (e: Event) => {
+      const st = (e as CustomEvent<{ state: SpeechPlaybackState }>)?.detail?.state;
+      if (st === "idle") {
+        setIsPlayingAudio(false);
+        setIsPausedAudio(false);
+      } else if (st === "paused") {
+        setIsPlayingAudio(false);
+        setIsPausedAudio(true);
+      } else if (st === "speaking") {
+        setIsPlayingAudio(true);
+        setIsPausedAudio(false);
+      }
+    };
+    window.addEventListener(SPEECH_STATE_EVENT, onSpeechState);
     return () => {
       window.removeEventListener("braillebridge-language-change", syncLang);
+      window.removeEventListener(SPEECH_STATE_EVENT, onSpeechState);
       revokePreviewObjectUrl();
     };
   }, []);
@@ -289,7 +306,7 @@ export const StudyCompanionView: React.FC = () => {
       setSignalState("success");
       const msg = `Saved "${newNote.title}" to your study notes.`;
       setSignalMessage(msg);
-      speakText(msg);
+      speakText(msg, { lang: activeLang, rate: speechSpeed });
     } else {
       setSignalState("error");
       setSignalMessage("Could not save note right now.");
@@ -685,7 +702,7 @@ export const StudyCompanionView: React.FC = () => {
     setSignalState("processing");
     setSignalMessage("Generating practice quiz…");
 
-    const questions = await fetchPracticeQuiz(editableText);
+    const questions = await fetchPracticeQuiz(editableText, activeLang);
     setQuizQuestions(questions);
     setCurrentQuizIndex(0);
     setSelectedOption(null);
@@ -695,7 +712,10 @@ export const StudyCompanionView: React.FC = () => {
     setSignalState("success");
     setSignalMessage(`Generated ${questions.length} quiz questions. Answer below.`);
     if (questions[0]) {
-      speakText(`Generated ${questions.length} practice questions. Here is Question 1: ${questions[0].question}`);
+      speakText(`Generated ${questions.length} practice questions. Here is Question 1: ${questions[0].question}`, {
+        lang: activeLang,
+        rate: speechSpeed,
+      });
     }
   };
 
@@ -717,7 +737,7 @@ export const StudyCompanionView: React.FC = () => {
     const speechFeedback = isCorrect
       ? `Correct! ${curr.explanation}`
       : `Not quite. ${curr.explanation}`;
-    speakText(speechFeedback);
+    speakText(speechFeedback, { lang: activeLang, rate: speechSpeed });
   };
 
   const handleNextQuizQuestion = () => {
@@ -726,7 +746,10 @@ export const StudyCompanionView: React.FC = () => {
       setCurrentQuizIndex(nextIdx);
       setSelectedOption(null);
       setQuizSubmitted(false);
-      speakText(`Question ${nextIdx + 1}: ${quizQuestions[nextIdx].question}`);
+      speakText(`Question ${nextIdx + 1}: ${quizQuestions[nextIdx].question}`, {
+        lang: activeLang,
+        rate: speechSpeed,
+      });
     }
   };
 
@@ -734,13 +757,13 @@ export const StudyCompanionView: React.FC = () => {
     if (quizQuestions.length === 0) return;
     const curr = quizQuestions[currentQuizIndex];
     const speech = `Question ${currentQuizIndex + 1}: ${curr.question}. Option 1: ${curr.options[0]}. Option 2: ${curr.options[1]}. Option 3: ${curr.options[2] || ""}. Option 4: ${curr.options[3] || ""}`;
-    speakText(speech);
+    speakText(speech, { lang: activeLang, rate: speechSpeed });
   };
 
   const handleReadAllTakeawaysAloud = () => {
     if (takeaways.length === 0) return;
     const speech = `Key takeaways from your study notes: ${takeaways.map((t, i) => `Point ${i + 1}: ${t}`).join(". ")}`;
-    speakText(speech);
+    speakText(speech, { lang: activeLang, rate: speechSpeed });
   };
 
   const takeaways = editableText.trim() ? extractKeyTakeaways(editableText) : [];

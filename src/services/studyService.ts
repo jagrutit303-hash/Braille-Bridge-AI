@@ -61,7 +61,7 @@ const STOP_WORDS = new Set([
 function normalizeSearchQuery(raw: string): { phrase: string; terms: string[] } {
   const cleaned = raw
     .toLowerCase()
-    .replace(/[^\w\s+#.-]/g, " ")
+    .replace(/[^\p{L}\p{N}\p{M}\s+#.-]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   const terms = cleaned.split(/\s+/).filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
@@ -150,12 +150,15 @@ export async function explainDifficultConcept(
 /**
  * Fetch or generate practice quiz questions
  */
-export async function fetchPracticeQuiz(context: string): Promise<QuizQuestion[]> {
+export async function fetchPracticeQuiz(
+  context: string,
+  targetLanguage?: string
+): Promise<QuizQuestion[]> {
   try {
     const res = await fetch("/api/study/quiz", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ context }),
+      body: JSON.stringify({ context, targetLanguage: targetLanguage || getActiveLanguage() }),
     });
 
     if (!res.ok) throw new Error("Quiz endpoint error");
@@ -178,7 +181,7 @@ export function extractKeyTakeaways(context: string): string[] {
   if (!context || !context.trim()) return [];
 
   const sentences = context
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/(?<=[.!?।॥])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 35 && s.length < 180);
 
@@ -204,7 +207,7 @@ function clientSideExplainConcept(concept: string, context: string): ExplainResu
   }
 
   const units = context
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/(?<=[.!?।॥])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 12);
 
@@ -246,7 +249,7 @@ function clientSideGroundedQA(question: string, context: string): AskResult {
 
   const { phrase, terms } = normalizeSearchQuery(question);
   const sentences = context
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/(?<=[.!?।॥])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 12);
 
@@ -306,7 +309,7 @@ function generateLocalQuiz(context: string): QuizQuestion[] {
   }
 
   const sentences = context
-    .split(/(?<=[.!?])\s+|\n+/)
+    .split(/(?<=[.!?।॥])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 35 && s.length < 150);
 

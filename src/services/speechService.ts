@@ -361,7 +361,8 @@ export function isVoiceDeclaredForLanguage(voice: SpeechSynthesisVoice, targetLa
  */
 export function findBestVoiceForLanguage(
   langCode: string,
-  voiceList?: SpeechSynthesisVoice[]
+  voiceList?: SpeechSynthesisVoice[],
+  preferredVoiceName?: string
 ): SpeechSynthesisVoice | null {
   const voices = voiceList !== undefined ? voiceList : getAvailableVoices();
   if (voices.length === 0) return null;
@@ -375,6 +376,12 @@ export function findBestVoiceForLanguage(
   if (candidateVoices.length === 0) {
     // STRICT: Never fall back to an English voice for a non-English language!
     return null;
+  }
+
+  if (preferredVoiceName && preferredVoiceName.trim()) {
+    const prefLower = preferredVoiceName.trim().toLowerCase();
+    const explicit = candidateVoices.find((v) => v.name.toLowerCase() === prefLower);
+    if (explicit) return explicit;
   }
 
   // 2. Score only candidate voices that are genuinely declared for this language
@@ -840,6 +847,17 @@ export async function translateTextIfNeeded(text: string, targetLang: string): P
 // Unified Speech Playback State Machine (Spacebar Pause/Resume & Session Isolation)
 // ---------------------------------------------------------------------------
 export type SpeechPlaybackState = "idle" | "speaking" | "paused";
+export const SPEECH_STATE_EVENT = "braillebridge-speech-state";
+
+function emitSpeechState(state: SpeechPlaybackState): void {
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent(SPEECH_STATE_EVENT, { detail: { state } }));
+    } catch {
+      // ignore
+    }
+  }
+}
 
 interface ActiveSpeechSession {
   id: number;
@@ -878,6 +896,7 @@ export function pauseSpeaking(): boolean {
   }
 
   activeSession.state = "paused";
+  emitSpeechState("paused");
 
   // If waiting in pause interval between segments, freeze timer
   if (activeSession.pauseTimer) {
@@ -914,6 +933,7 @@ export function resumeSpeaking(): boolean {
   }
 
   activeSession.state = "speaking";
+  emitSpeechState("speaking");
 
   if (activeSession.provider === "browser-native") {
     if (isTTSSupported() && window.speechSynthesis.paused) {
@@ -1016,6 +1036,7 @@ export function stopSpeaking(): void {
     }
     activeUtterance = null;
   }
+  emitSpeechState("idle");
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,6 +1047,7 @@ function playRemoteSessionSegment(session: ActiveSpeechSession, idx: number): vo
 
   if (idx >= session.segments.length) {
     session.state = "idle";
+    emitSpeechState("idle");
     session.options.onEnd?.();
     if (activeSession === session) activeSession = null;
     return;
@@ -1061,6 +1083,7 @@ function playRemoteSessionSegment(session: ActiveSpeechSession, idx: number): vo
         const nextIdx = idx + 1;
         if (nextIdx >= session.segments.length) {
           session.state = "idle";
+          emitSpeechState("idle");
           session.options.onEnd?.();
           if (activeSession === session) activeSession = null;
         } else {
@@ -1091,6 +1114,7 @@ function playRemoteSessionSegment(session: ActiveSpeechSession, idx: number): vo
           fallbackReason: "Remote TTS audio playback error; native voice unavailable",
         });
         session.state = "idle";
+        emitSpeechState("idle");
         session.options.onError?.(
           `Native ${getLanguageDisplayName(session.langToUse)} audio playback failed. Please verify your audio output or connection.`
         );
@@ -1117,6 +1141,7 @@ function playRemoteSessionSegment(session: ActiveSpeechSession, idx: number): vo
         fallbackReason: `Remote TTS fetch failed: ${err?.message || "network error"}`,
       });
       session.state = "idle";
+      emitSpeechState("idle");
       session.options.onError?.(
         `Native ${getLanguageDisplayName(session.langToUse)} speech is unavailable. Please install a native voice or check your connection.`
       );
@@ -1132,6 +1157,7 @@ function playBrowserSessionSegment(session: ActiveSpeechSession, idx: number): v
 
   if (idx >= session.segments.length) {
     session.state = "idle";
+    emitSpeechState("idle");
     session.options.onEnd?.();
     if (activeSession === session) activeSession = null;
     return;
@@ -1147,7 +1173,7 @@ function playBrowserSessionSegment(session: ActiveSpeechSession, idx: number): v
 
   // STRICT VOICE ASSIGNMENT:
   // Must use verified declared native voice
-  const nativeVoice = findBestVoiceForLanguage(session.langToUse);
+  const nativeVoice = findBestVoiceForLanguage(session.langToUse, undefined, session.options.voiceName);
   if (nativeVoice) {
     utterance.voice = nativeVoice;
   }
@@ -1167,6 +1193,7 @@ function playBrowserSessionSegment(session: ActiveSpeechSession, idx: number): v
     const nextIdx = idx + 1;
     if (nextIdx >= session.segments.length) {
       session.state = "idle";
+      emitSpeechState("idle");
       session.options.onEnd?.();
       if (activeSession === session) activeSession = null;
     } else {
@@ -1188,6 +1215,7 @@ function playBrowserSessionSegment(session: ActiveSpeechSession, idx: number): v
     }
     if (session.id === ttsSessionId) {
       session.state = "idle";
+      emitSpeechState("idle");
       if (activeSession === session) activeSession = null;
     }
   };
@@ -1242,7 +1270,9 @@ export function speakText(text: string, options: TTSOptions = {}): void {
     const segments = splitSpeechSegmentsWithPauses(processedText, 200);
 
     // VOICE SELECTION & STRICT DECLARATION CHECK
-    const nativeVoice = isTTSSupported() ? findBestVoiceForLanguage(langToUse) : null;
+    const nativeVoice = isTTSSupported()
+      ? findBestVoiceForLanguage(langToUse, undefined, options.voiceName)
+      : null;
     const isNativeBrowserAvailable =
       Boolean(nativeVoice && isVoiceDeclaredForLanguage(nativeVoice, langToUse)) ||
       (primaryLang === "en" && isTTSSupported());
@@ -1277,6 +1307,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
         pauseTimeRemainingMs: 0,
       };
       activeSession = session;
+      emitSpeechState("speaking");
       playBrowserSessionSegment(session, 0);
       return;
     }
@@ -1310,6 +1341,7 @@ export function speakText(text: string, options: TTSOptions = {}): void {
       pauseTimeRemainingMs: 0,
     };
     activeSession = session;
+    emitSpeechState("speaking");
     playRemoteSessionSegment(session, 0);
   };
 
